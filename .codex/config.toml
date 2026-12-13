@@ -1,0 +1,4 @@
+# Use the project instructions in AGENTS.md. Keep the operator's own model,
+# approval and sandbox choices. Each imported skill requires explicit selection.
+[skills.bundled]
+enabled = true

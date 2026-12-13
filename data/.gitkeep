@@ -1,0 +1,2 @@
+# This folder holds your finances.db SQLite file.
+# The database itself is gitignored; this file keeps the folder in version control.
