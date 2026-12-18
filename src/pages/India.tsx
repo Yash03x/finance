@@ -16,6 +16,7 @@ import {
 import { api, useApi } from '../api/client';
 import type { IndiaOverview, IndiaCardPoint } from '../api/client';
 import { Panel, PageHeader, KpiCard, Badge, Spinner, ErrorNote, EmptyState } from '../components/ui';
+import { useViews } from '../components/Views';
 import { InsightPanel } from '../components/Insights';
 import { inr, inrNum, pct, formatDate, formatMonth, cx } from '../lib/format';
 import { CHART, CHART_CURSOR, CHART_TICK, CHART_TOOLTIP, CHART_TOOLTIP_LABEL, PALETTE } from '../lib/chartTheme';
@@ -60,6 +61,9 @@ const C = {
 };
 
 export default function India() {
+  const { view, navigation } = useViews('India account views', {
+    accounts: 'Accounts', payments: 'Payments', spending: 'Spending', credit: 'Card history',
+  });
   const q = useApi(() => api.india(), []);
   const insightsQ = useApi(() => api.insights('IN'), []);
 
@@ -67,7 +71,7 @@ export default function India() {
     return (
       <div>
         <PageHeader title="India" />
-        <Spinner label="Reading the Indian book…" />
+        <Spinner label="Loading rupee accounts…" />
       </div>
     );
   }
@@ -108,59 +112,104 @@ export default function India() {
     <div>
       <PageHeader
         title="India"
-        subtitle="Balances and transactions are shown in rupees. The euro net worth summary excludes these accounts."
+        subtitle="Rupee accounts are tracked separately from euro net worth."
         actions={
-          <div className="flex flex-wrap justify-end gap-2">
-            {dataThrough && <Badge tone="green">updated through {formatDate(dataThrough)}</Badge>}
-            {d.completeThrough && <Badge tone="indigo">complete months through {formatMonth(d.completeThrough)}</Badge>}
+          <div className="flex flex-wrap gap-2">
+            {dataThrough && <Badge tone="green">Updated through {formatDate(dataThrough)}</Badge>}
+            {d.completeThrough && <Badge tone="indigo">Complete through {formatMonth(d.completeThrough)}</Badge>}
           </div>
         }
       />
 
-      {/* ---- Hero KPIs ---- */}
-      <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <KpiCard
-          label="Remittances received"
-          value={inr(totals.fromGermany)}
-          tone="brass"
-          sub={`all-time inflow · ${lakh(totals.fromGermany)}`}
-        />
-        <KpiCard
-          label="Family support"
-          value={inr(totals.familySupport)}
-          sub={`all-time · ${lakh(totals.familySupport)}`}
-        />
-        <KpiCard
-          label="Card balance"
-          value={inrSigned(card.balance)}
-          tone="neg"
-          sub={
-            card.limit
-              ? `limit ${inr(card.limit)} · ${pct(card.utilisation, 0)} used`
-              : 'no credit limit recorded'
-          }
-        />
-        <KpiCard
-          label="Investment balance"
-          value={inr(totals.invested)}
-          tone="pos"
-          sub={latestContribution > 0 ? `latest monthly contribution · ${inr(latestContribution)}` : undefined}
-        />
-      </div>
+      {navigation}
+      {view === 'accounts' && <>
+        <div className="mb-4 kpi-band">
+          <KpiCard
+            label="Remittances received"
+            value={inr(totals.fromGermany)}
+            tone="brass" hero
+            sub={`All time · ${lakh(totals.fromGermany)}`}
+          />
+          <KpiCard
+            label="Family support"
+            value={inr(totals.familySupport)}
+            sub={`All time · ${lakh(totals.familySupport)}`}
+          />
+          <KpiCard
+            label="Card balance"
+            value={inrSigned(card.balance)}
+            tone={card.balance < 0 ? "neg" : "neutral"}
+            sub={
+              card.limit
+                ? `limit ${inr(card.limit)} · ${pct(card.utilisation, 0)} used`
+                : 'no credit limit recorded'
+            }
+          />
+          <KpiCard
+            label="Investment balance"
+            value={inr(totals.invested)}
+            tone="pos"
+            sub={latestContribution > 0 ? `Last contribution · ${inr(latestContribution)}` : undefined}
+          />
+        </div>
 
-      <div className="mb-4 empty:hidden">
-        <InsightPanel state={insightsQ} title="INR account insights" />
-      </div>
-
-      <PaymentBreakdown d={d} />
-
-      <div className="mt-4">
+        <Panel title="Rupee balances">
+          {d.accounts.length === 0 ? <EmptyState title="No INR accounts" /> : (
+            <div className="record-list">
+              <table>
+                <thead>
+                  <tr>
+                    <th className="th">Account</th>
+                    <th className="th">Updated through</th>
+                    <th className="th">Latest transaction</th>
+                    <th className="th">Balance check</th>
+                    <th className="th text-right">Balance</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {d.accounts.map(a => <tr key={a.id} className="tr-hover">
+                    <td className="td">
+                      <div className="font-semibold">{a.name}</div>
+                      <span className="text-xs font-normal capitalize text-[var(--muted)]">{a.type.replaceAll('_', ' ')}</span>
+                    </td>
+                    <td className="td" data-label="Updated through">
+                      {a.data_through ? formatDate(a.data_through) : 'Unconfirmed'}
+                      {a.coverage_note && <details className="mt-1 text-xs text-[var(--muted)]">
+                        <summary className="text-link">Coverage note</summary>
+                        <p className="mt-2 max-w-xs text-left">{a.coverage_note}</p>
+                      </details>}
+                    </td>
+                    <td className="td" data-label="Last transaction">{a.lastTxnDate ? formatDate(a.lastTxnDate) : 'None'}</td>
+                    <td className="td" data-label="Balance check">
+                      {a.lastBalanceCheck ? (
+                        <span className={a.lastBalanceCheck.drift === 0 ? 'text-[var(--income)]' : 'text-[var(--spending)]'}>
+                          {a.lastBalanceCheck.drift === 0 ? 'Matched' : inrSigned(a.lastBalanceCheck.drift) + ' difference'}
+                          {' · '}{formatDate(a.lastBalanceCheck.date)}
+                        </span>
+                      ) : 'No check yet'}
+                    </td>
+                    <td className="td text-right" data-label="Balance">
+                      <strong className={cx('font-semibold', a.balance < 0 && 'text-[var(--spending)]')}>{inrSigned(a.balance)}</strong>
+                      {a.credit_limit != null && a.credit_limit > 0 && <div className="mt-1 text-xs text-[var(--muted)]">Limit {inr(a.credit_limit)}</div>}
+                    </td>
+                  </tr>)}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Panel>
+        <div className="mt-4 empty:hidden">
+          <InsightPanel state={insightsQ} title="INR account insights" />
+        </div>
+      </>}
+      {view === 'payments' && <div className="space-y-4">
+        <PaymentBreakdown d={d} />
         <Panel title="Monthly remittances and payments">
           {conduitRows.length === 0 ? (
             <EmptyState title="No months to show yet" />
           ) : (
             <>
-              <div className="mb-3 flex flex-wrap items-baseline gap-x-5 gap-y-1 text-[12.5px]">
+              <div className="mb-3 flex flex-wrap items-baseline gap-x-5 gap-y-1 text-[13px]">
                 <span className="text-ink-l2 dark:text-ink-2">
                   Remittances received{' '}
                   <span className="font-semibold tabular-nums text-pos-deep dark:text-pos">{inr(conduitIn)}</span>
@@ -175,16 +224,16 @@ export default function India() {
               </div>
               <div className="w-full">
                 <ResponsiveContainer width="100%" height={300}>
-                  <BarChart data={conduitRows} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                  <BarChart accessibilityLayer data={conduitRows} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke={CHART.grid} vertical={false} />
                     <XAxis {...monthAxis} minTickGap={8} />
                     <YAxis {...rupeeAxis} width={78} />
                     <Tooltip {...rupeeTooltip} cursor={CHART_CURSOR} />
-                    <Legend wrapperStyle={{ fontSize: 11 }} />
-                    <Bar dataKey="fromGermany" name="Remittances received" stackId="in" fill={C.fromGermany} radius={[3, 3, 0, 0]}  isAnimationActive={false}/>
-                    <Bar dataKey="familySupport" name="To family" stackId="out" fill={C.family}  isAnimationActive={false}/>
-                    <Bar dataKey="cardPayments" name="Card payments" stackId="out" fill={C.card}  isAnimationActive={false}/>
-                    <Bar dataKey="invested" name="Investment contributions" stackId="out" fill={C.investment} radius={[3, 3, 0, 0]}  isAnimationActive={false}/>
+                    <Legend wrapperStyle={{ fontSize: 12 }} />
+                    <Bar dataKey="fromGermany" name="Remittances received" stackId="in" fill={C.fromGermany} radius={[3, 3, 0, 0]} isAnimationActive={false} />
+                    <Bar dataKey="familySupport" name="To family" stackId="out" fill={C.family} isAnimationActive={false} />
+                    <Bar dataKey="cardPayments" name="Card payments" stackId="out" fill={C.card} isAnimationActive={false} />
+                    <Bar dataKey="invested" name="Investment contributions" stackId="out" fill={C.investment} radius={[3, 3, 0, 0]} isAnimationActive={false} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -195,18 +244,6 @@ export default function India() {
             </>
           )}
         </Panel>
-      </div>
-
-      <div className="mt-4">
-        <MonthlyIncomeChart rows={d.monthlyHistory} />
-      </div>
-
-      <div className="mt-4">
-        <CardPanel card={card} />
-      </div>
-
-      {/* ---- Family support over time ---- */}
-      <div className="mt-4">
         <Panel title={`Family support, month by month${d.familyMonthly.length ? ` (last ${d.familyMonthly.length})` : ''}`}>
           {d.familyMonthly.length === 0 ? (
             <EmptyState title="No family support in this window" />
@@ -214,13 +251,13 @@ export default function India() {
             <>
               <div className="w-full">
                 <ResponsiveContainer width="100%" height={240}>
-                  <BarChart data={d.familyMonthly} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                  <BarChart accessibilityLayer data={d.familyMonthly} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke={CHART.grid} vertical={false} />
                     <XAxis {...monthAxis} minTickGap={8} />
                     <YAxis {...rupeeAxis} width={78} />
                     <Tooltip {...rupeeTooltip} cursor={CHART_CURSOR} />
                     {famAvg > 0 && <ReferenceLine y={famAvg} stroke={CHART.brass} strokeDasharray="4 4" />}
-                    <Bar dataKey="amount" name="To family" fill={C.family} radius={[3, 3, 0, 0]}  isAnimationActive={false}/>
+                    <Bar dataKey="amount" name="To family" fill={C.family} radius={[3, 3, 0, 0]} isAnimationActive={false} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -232,143 +269,66 @@ export default function India() {
             </>
           )}
         </Panel>
-      </div>
-
-      {/* ---- Where it goes / people ---- */}
-      <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-2">
-        <Panel title="Spending by category">
-          {d.spendByCategory.length === 0 ? (
-            <EmptyState title="No spending categorised yet" />
-          ) : (
-            <>
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[380px]">
-                  <thead>
-                    <tr>
-                      <th className="th">Category</th>
-                      <th className="th text-right">Total</th>
-                      <th className="th text-right">Txns</th>
-                      <th className="th w-[32%]">Share</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {d.spendByCategory.map((c, i) => (
-                      <ShareRow key={c.category} amount={c.amount} count={c.count} total={spendTotal} index={i}>
-                        <td className="td font-medium">{c.category}</td>
-                      </ShareRow>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <p className="mt-2 text-xs text-ink-l3 dark:text-ink-3">
-                Personal spending totals {inr(spendTotal)}. This excludes family support, transfers to individuals,
-                interest and fees.
-              </p>
-            </>
-          )}
-        </Panel>
-
-        <Panel title="Person transfers">
-          {d.topPeople.length === 0 ? (
-            <EmptyState title="No person-to-person transfers found" hint="Nothing in the Indian book is categorised as a transfer to a person." />
-          ) : (
-            <>
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[380px]">
-                  <thead>
-                    <tr>
-                      <th className="th">Person</th>
-                      <th className="th text-right">Sent</th>
-                      <th className="th text-right">Times</th>
-                      <th className="th w-[28%]">Share</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {d.topPeople.map((p, i) => (
-                      <ShareRow key={p.counterparty} amount={p.total} count={p.count} total={peopleListed} index={i}>
-                        <td className="td max-w-[200px] truncate font-medium" title={p.counterparty}>
-                          {p.counterparty}
-                        </td>
-                      </ShareRow>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <p className="mt-2 text-xs text-ink-l3 dark:text-ink-3">
-                Total transfers to individuals amount to {inr(totals.personTransfers)}.
-                Each bar shows a share of the {inr(peopleListed)} sent to the recipients listed above.
-              </p>
-            </>
-          )}
-        </Panel>
-      </div>
-
-      {/* ---- Accounts ---- */}
-      <div className="mt-4">
-        <div className="microlabel mb-2">Indian accounts · all balances in ₹</div>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-          {d.accounts.map((a) => (
-            <div key={a.id} className="card relative z-[1] p-3">
-              <div className="flex items-start justify-between gap-2">
-                <div className="truncate text-[12.5px] font-medium text-ink-l1 dark:text-ink-1" title={a.name}>
-                  {a.name}
-                </div>
-                <Badge tone={a.type === 'credit_card' ? 'red' : a.type === 'wallet' ? 'violet' : 'slate'}>
-                  {a.type.replace('_', ' ')}
-                </Badge>
-              </div>
-              <div
-                className={cx(
-                  'mt-2 text-[17px] font-semibold tabular-nums',
-                  a.balance < 0 ? 'text-neg-deep dark:text-neg' : a.balance > 0 ? 'text-pos-deep dark:text-pos' : 'text-ink-l2 dark:text-ink-2',
-                )}
-              >
-                {inrSigned(a.balance)}
-              </div>
-              <div className="mt-1 text-[10.5px] text-ink-l3 dark:text-ink-3" title={a.coverage_note ?? undefined}>
-                {a.data_through ? `updated through ${formatDate(a.data_through)}` : 'coverage not confirmed'}
-              </div>
-              <div className="mt-1 text-[10.5px] text-ink-l3 dark:text-ink-3">
-                {a.lastTxnDate ? `last transaction ${formatDate(a.lastTxnDate)}` : 'no transactions'}
-                {a.credit_limit ? ` · limit ${inr(a.credit_limit)}` : ''}
-              </div>
-              {a.lastBalanceCheck && (
-                <div className="mt-1 text-[10.5px] text-ink-l3 dark:text-ink-3">
-                  {a.lastBalanceCheck.drift === 0
-                    ? `balance matched ${formatDate(a.lastBalanceCheck.date)}`
-                    : `balance difference ${inr(a.lastBalanceCheck.drift)} at ${formatDate(a.lastBalanceCheck.date)}`}
-                </div>
-              )}
-            </div>
-          ))}
+      </div>}
+      {view === 'credit' && <CardPanel card={card} />}
+      {view === 'spending' && <div className="space-y-4">
+        <MonthlyIncomeChart rows={d.monthlyHistory} />
+        <div className="grid gap-4 xl:grid-cols-2">
+          <Panel title="Spending by category">
+            {d.spendByCategory.length === 0 ? <EmptyState title="No categorized spending yet" /> : (
+              <>
+                <ul className="space-y-3">
+                  {d.spendByCategory.map(c => (
+                    <ShareRow key={c.category} label={c.category} amount={c.amount} count={c.count} total={spendTotal} />
+                  ))}
+                </ul>
+                <p className="mt-4 text-xs leading-relaxed text-[var(--muted)]">
+                  Personal spending totals {inr(spendTotal)}. This excludes family support, transfers to individuals,
+                  interest and fees.
+                </p>
+              </>
+            )}
+          </Panel>
+          <Panel title="Transfers to people">
+            {d.topPeople.length === 0 ? <EmptyState title="No transfers to people recorded" /> : (
+              <>
+                <ul className="space-y-3">
+                  {d.topPeople.map(person => (
+                    <ShareRow key={person.counterparty} label={person.counterparty} amount={person.total}
+                      count={person.count} total={peopleListed} />
+                  ))}
+                </ul>
+                <p className="mt-4 text-xs leading-relaxed text-[var(--muted)]">
+                  Transfers to individuals total {inr(totals.personTransfers)}.
+                  Each bar shows a share of the {inr(peopleListed)} sent to the recipients listed above.
+                </p>
+              </>
+            )}
+          </Panel>
         </div>
-      </div>
+      </div>}
     </div>
   );
 }
 
-function ShareRow({ children, amount, count, total, index }: {
-  children: React.ReactNode;
+function ShareRow({ label, amount, count, total }: {
+  label: string;
   amount: number;
   count: number;
   total: number;
-  index: number;
 }) {
-  const width = total > 0 ? Math.max(1.5, (amount / total) * 100) : 0;
+  const share = total > 0 ? amount / total : 0;
   return (
-    <tr className="border-b border-hairline-light last:border-0 dark:border-hairline">
-      {children}
-      <td className="td text-right tabular-nums">{inr(amount)}</td>
-      <td className="td text-right tabular-nums text-ink-l3 dark:text-ink-3">{count}</td>
-      <td className="td">
-        <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-l3 dark:bg-surface-3">
-          <div
-            className="h-full rounded-full"
-            style={{ width: `${width}%`, backgroundColor: PALETTE[index % PALETTE.length] }}
-          />
-        </div>
-      </td>
-    </tr>
+    <li>
+      <div className="flex items-baseline gap-2 text-[13px]">
+        <span className="min-w-0 [overflow-wrap:anywhere]">{label} <span className="text-xs text-[var(--quiet)]">({count})</span></span>
+        <span className="ml-auto font-medium">{inr(amount)}</span>
+        <span className="w-10 shrink-0 text-right text-xs text-[var(--muted)]">{pct(share, 0)}</span>
+      </div>
+      <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-[var(--soft)]">
+        <div className="h-full rounded-full bg-[var(--accent)]" style={{ width: `${Math.max(0, share * 100)}%` }} />
+      </div>
+    </li>
   );
 }
 
@@ -389,7 +349,7 @@ function PaymentBreakdown({ d }: { d: IndiaOverview }) {
   return (
     <Panel title="Payments and investments">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <span className="text-[12.5px] text-ink-l2 dark:text-ink-2">Total remittances received</span>
+        <span className="text-[13px] text-ink-l2 dark:text-ink-2">Total remittances received</span>
         <span className="text-[19px] font-semibold tabular-nums text-pos-deep dark:text-pos">{inr(arrived)}</span>
       </div>
 
@@ -401,7 +361,7 @@ function PaymentBreakdown({ d }: { d: IndiaOverview }) {
 
       <ul className="mt-4 space-y-2">
         {legs.map((l) => (
-          <li key={l.label} className="flex items-baseline justify-between gap-3 text-[12.5px]">
+          <li key={l.label} className="flex flex-wrap items-baseline justify-between gap-3 text-[13px]">
             <span className="flex items-center gap-2 text-ink-l2 dark:text-ink-2">
               <span className={cx('h-2 w-2 shrink-0 rounded-full', l.cls)} />
               {l.label}
@@ -414,7 +374,7 @@ function PaymentBreakdown({ d }: { d: IndiaOverview }) {
         ))}
       </ul>
 
-      <p className="mt-4 text-[12.5px] leading-relaxed text-ink-l2 dark:text-ink-2">
+      <p className="mt-4 text-[13px] leading-relaxed text-ink-l2 dark:text-ink-2">
         Percentages use the sum of the listed amounts.
         {cardPaid > 0 && ` Card payments cover the ${conduit.months.length} months in the chart below.`}
         {' '}Other expenses cover the full history. Investments use the current balance.
@@ -429,14 +389,14 @@ function CardPanel({ card }: { card: IndiaOverview['card'] }) {
 
   return (
     <Panel title="Credit card history">
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat
+      <div className="kpi-band">
+        <KpiCard
           label="Interest and fees"
           value={inr(card.totalBled)}
           tone="neg"
           sub={`interest ${inr(card.interestPaid)} + fees ${inr(card.feesPaid)}`}
         />
-        <Stat
+        <KpiCard
           label="Late payment fees"
           value={inr(card.lateFeeTotal)}
           tone="warn"
@@ -446,13 +406,13 @@ function CardPanel({ card }: { card: IndiaOverview['card'] }) {
               : 'none recorded'
           }
         />
-        <Stat
+        <KpiCard
           label="Highest amount owed"
           value={inr(card.peakDebt)}
           tone="neg"
           sub={card.peakMonth ? `owed in ${formatMonth(card.peakMonth)}` : undefined}
         />
-        <Stat
+        <KpiCard
           label="Current balance"
           value={inrSigned(card.balance)}
           tone={owedNow > 0 ? 'neg' : 'pos'}
@@ -463,7 +423,7 @@ function CardPanel({ card }: { card: IndiaOverview['card'] }) {
       {card.trajectory.length > 1 && (
         <div className="mt-4 w-full">
           <ResponsiveContainer width="100%" height={260}>
-            <AreaChart data={card.trajectory} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+            <AreaChart accessibilityLayer data={card.trajectory} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
               <defs>
                 <linearGradient id="inrCardBalance" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stopColor={CHART.neg} stopOpacity={0.05} />
@@ -480,6 +440,7 @@ function CardPanel({ card }: { card: IndiaOverview['card'] }) {
               <Tooltip {...rupeeTooltip} formatter={(v: number | string) => [inrSigned(Number(v)), 'Month-end balance']} />
               <ReferenceLine y={0} stroke={CHART.pos} strokeDasharray="4 4" />
               <Area
+                isAnimationActive={false}
                 dataKey="balance"
                 name="Month-end balance"
                 stroke={CHART.neg}
@@ -493,7 +454,7 @@ function CardPanel({ card }: { card: IndiaOverview['card'] }) {
       )}
 
       {decline && (
-        <div className="mt-4 rounded-ctl border border-warn/35 bg-warn-dim px-3 py-2.5 text-[12.5px] leading-relaxed text-ink-l1 dark:text-ink-1">
+        <div className="mt-4 rounded-ctl border border-warn/35 bg-warn-dim px-3 py-2.5 text-[13px] leading-relaxed text-ink-l1 dark:text-ink-1">
           The month-end balance changed from{' '}
           <span className="font-medium tabular-nums">{inrSigned(decline.before.balance)}</span> in {formatMonth(decline.before.month)}
           {' '}to <span className="font-medium tabular-nums">{inrSigned(decline.after.balance)}</span> in {formatMonth(decline.after.month)}.
@@ -522,34 +483,6 @@ function findBalanceDecline(traj: IndiaCardPoint[]): { before: IndiaCardPoint; a
   return { before, after };
 }
 
-function Stat({
-  label,
-  value,
-  sub,
-  tone = 'neutral',
-}: {
-  label: string;
-  value: string;
-  sub?: string;
-  tone?: 'neutral' | 'pos' | 'neg' | 'warn';
-}) {
-  const toneClass =
-    tone === 'pos'
-      ? 'text-pos-deep dark:text-pos'
-      : tone === 'neg'
-        ? 'text-neg-deep dark:text-neg'
-        : tone === 'warn'
-          ? 'text-warn-deep dark:text-warn'
-          : 'text-ink-l1 dark:text-ink-1';
-  return (
-    <div className="rounded-ctl border border-hairline-light bg-surface-l3/40 p-3 dark:border-hairline dark:bg-surface-2/40">
-      <div className="microlabel">{label}</div>
-      <div className={cx('mt-1.5 text-[17px] font-semibold tabular-nums', toneClass)}>{value}</div>
-      {sub && <div className="mt-1 text-[10.5px] leading-snug text-ink-l3 dark:text-ink-3">{sub}</div>}
-    </div>
-  );
-}
-
 /** Compare recorded expenses with selected income categories over the full history. */
 function MonthlyIncomeChart({ rows }: { rows: IndiaOverview['monthlyHistory'] }) {
   if (!rows || rows.length === 0) return null;
@@ -570,7 +503,7 @@ function MonthlyIncomeChart({ rows }: { rows: IndiaOverview['monthlyHistory'] })
 
   return (
     <Panel title={`Spending and income since ${formatMonth(rows[0].month)}`}>
-      <div className="mb-3 flex flex-wrap gap-x-6 gap-y-1 text-[12.5px]">
+      <div className="mb-3 flex flex-wrap gap-x-6 gap-y-1 text-[13px]">
         <span className="text-ink-l2 dark:text-ink-2">
           Total received from family{' '}
           <span className="font-semibold tabular-nums text-pos-deep dark:text-pos">{inr(famTotal)}</span>
@@ -590,20 +523,20 @@ function MonthlyIncomeChart({ rows }: { rows: IndiaOverview['monthlyHistory'] })
       </div>
 
       <ResponsiveContainer width="100%" height={320}>
-        <BarChart data={rows} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+        <BarChart accessibilityLayer data={rows} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
           <CartesianGrid strokeDasharray="3 3" stroke={CHART.grid} vertical={false} />
           <XAxis {...monthAxis} minTickGap={14} />
           <YAxis {...rupeeAxis} width={72} />
           <Tooltip {...rupeeTooltip} cursor={CHART_CURSOR} />
-          <Legend wrapperStyle={{ fontSize: 11 }} />
-          <Bar dataKey="spending" name="Spent" fill={C.family} isAnimationActive={false} />
-          <Bar dataKey="fromFamily" name="From family" fill={C.fromGermany} isAnimationActive={false} />
+          <Legend wrapperStyle={{ fontSize: 12 }} />
+          <Bar dataKey="spending" name="Spent" fill={CHART.spending} isAnimationActive={false} />
+          <Bar dataKey="fromFamily" name="From family" fill={CHART.brass} isAnimationActive={false} />
           <Bar dataKey="salary" name="Salary" fill={C.investment} isAnimationActive={false} />
-          <Bar dataKey="fromGermany" name="Remittances" fill={C.card} isAnimationActive={false} />
+          <Bar dataKey="fromGermany" name="Remittances" fill={CHART.income} isAnimationActive={false} />
         </BarChart>
       </ResponsiveContainer>
 
-      <p className="mt-3 text-[12.5px] leading-relaxed text-ink-l2 dark:text-ink-2">
+      <p className="mt-3 text-[13px] leading-relaxed text-ink-l2 dark:text-ink-2">
         Each group compares monthly expenses with family transfers received, salary and remittances.
         {firstFee && lastFee && ` Education fees were recorded from ${formatMonth(firstFee)} to ${formatMonth(lastFee)}.`}
       </p>

@@ -26,7 +26,7 @@ const inrNumFmt = new Intl.NumberFormat('en-IN', {
 /** e.g. 1234.56 -> "1.234,56 €". Negatives get a leading minus. */
 export function eur(n: number | null | undefined): string {
   if (n === null || n === undefined || Number.isNaN(n)) return '–';
-  return eurFmt.format(n);
+  return eurFmt.format(n === 0 ? 0 : n);
 }
 
 /**
@@ -36,20 +36,23 @@ export function eur(n: number | null | undefined): string {
 export function eurAccounting(n: number | null | undefined): string {
   if (n === null || n === undefined || Number.isNaN(n)) return '–';
   if (n < 0) return `(${eurFmt.format(Math.abs(n))})`;
-  return eurFmt.format(n);
+  return eurFmt.format(n === 0 ? 0 : n);
 }
 
 /** e.g. 12345678 -> "₹1,23,45,678.00" — Indian lakh/crore grouping. */
 export function inr(n: number | null | undefined): string {
   if (n === null || n === undefined || Number.isNaN(n)) return '–';
   // Strip whatever spacing/symbol Intl emits and put ₹ tight in front.
-  return '₹' + inrFmt.format(n).replace(/[₹\s ]/g, '');
+  return '₹' + inrFmt.format(n === 0 ? 0 : n).replace(/[₹\s ]/g, '');
 }
 
 /** Account-billed currency for cross-currency trip views. Never converts amounts. */
 export function moneyIn(n: number, currency: string): string {
+  currency = currency.trim().toUpperCase();
   if (currency === 'EUR') return eur(n);
   if (currency === 'INR') return inr(n);
+  // An unrecognised statement label should not prevent the ledger from rendering.
+  if (!/^[A-Z]{3}$/.test(currency)) return [num(n), currency].filter(Boolean).join(' ');
   return new Intl.NumberFormat('en-GB', { style: 'currency', currency }).format(n);
 }
 
@@ -98,6 +101,12 @@ export function formatDate(iso: string | null | undefined): string {
 
 const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
+/** Calendar date without a timezone conversion. */
+export function displayDate(iso: string, year = true): string {
+  const [y, month, day] = iso.split('-').map(Number);
+  return day + ' ' + MONTH_SHORT[month - 1] + (year ? ' ' + y : '');
+}
+
 /** "2026-07-15" -> "Jul 15". */
 export function formatShortDay(iso: string): string {
   const [, m, d] = iso.split('-').map(Number);
@@ -108,6 +117,19 @@ export function formatShortDay(iso: string): string {
 export function formatMonth(ym: string): string {
   const [y, m] = ym.split('-').map(Number);
   return `${MONTH_SHORT[(m - 1) % 12]} ${y}`;
+}
+
+/** The year is in the table heading. Keep both years for cross-year journeys. */
+export function tripDateRange(start: string | null, end: string | null): string {
+  if (!start) return 'Dates unset';
+  const [year, month, day] = start.split('-').map(Number);
+  const first = `${day} ${MONTH_SHORT[month - 1]}`;
+  if (!end) return `From ${first}`;
+  if (end === start) return first;
+  const [lastYear, lastMonth, lastDay] = end.split('-').map(Number);
+  const last = `${lastDay} ${MONTH_SHORT[lastMonth - 1]}`;
+  if (year !== lastYear) return `${first} ${year} – ${last} ${lastYear}`;
+  return month === lastMonth ? `${day}–${last}` : `${first} – ${last}`;
 }
 
 export function todayISO(): string {

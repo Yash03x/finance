@@ -1,12 +1,14 @@
+import { useViews } from '../components/Views';
 import { useRef, useState } from 'react';
 import type { ChangeEvent, FormEvent } from 'react';
 import { api, useApi, useAction } from '../api/client';
 import type { BackupInfo } from '../api/client';
 import type { Category, CategoryKind } from '../../shared/types';
-import { PageHeader, Panel, Badge, Field, Money, Spinner, ErrorNote, EmptyState } from '../components/ui';
+import { PageHeader, Panel, Badge, Field, Spinner, ErrorNote, EmptyState } from '../components/ui';
 import { Modal } from '../components/Modal';
+import { TrashPanel } from '../components/TrashPanel';
 import { IconPlus } from '../components/icons';
-import { todayISO, formatDate } from '../lib/format';
+import { todayISO } from '../lib/format';
 
 const CSV_TABLES = [
   'accounts',
@@ -21,16 +23,20 @@ const CSV_TABLES = [
 ] as const;
 
 export default function Settings() {
+  const { view, navigation } = useViews('Settings sections', {
+    storage: 'Local data', backups: 'Backup & restore', categories: 'Categories', trash: 'Trash',
+  });
   return (
     <div>
-      <PageHeader title="Settings" subtitle="App info, backups, and categories." />
-      <div className="grid grid-cols-1 gap-4">
+      <PageHeader title="Settings" />
+      {navigation}
+      {view === 'storage' && <div className="space-y-4">
         <StoragePanel />
-        <BackupPanel />
         <SnapshotsPanel />
-        <CategoriesPanel />
-        <TrashPanel />
-      </div>
+      </div>}
+      {view === 'backups' && <BackupPanel />}
+      {view === 'categories' && <CategoriesPanel />}
+      {view === 'trash' && <TrashPanel />}
     </div>
   );
 }
@@ -148,12 +154,12 @@ function BackupPanel() {
 
   return (
     <Panel title="Backup & restore">
-      <div className="space-y-6">
+      <div className="divide-y divide-hairline-light dark:divide-hairline [&>div]:py-5 [&>div:first-child]:pt-0">
         {/* Export all to JSON */}
         <div>
           <h3 className="text-sm font-medium text-ink-l1 dark:text-ink-1">Export everything</h3>
           <p className="mt-0.5 text-xs text-ink-l2 dark:text-ink-2">
-            A complete JSON snapshot of every table — the file you back up.
+            Download a private copy of the full ledger as a JSON file.
           </p>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <button className="btn-primary" onClick={handleExport} disabled={exporting}>
@@ -171,7 +177,7 @@ function BackupPanel() {
         <div>
           <h3 className="text-sm font-medium text-ink-l1 dark:text-ink-1">Download a table as CSV</h3>
           <p className="mt-0.5 text-xs text-ink-l2 dark:text-ink-2">
-            For spreadsheets. Import always uses the full JSON backup above.
+            Choose a table to open in a spreadsheet. Restore the full ledger using the JSON backup.
           </p>
           <div className="mt-2 flex flex-wrap gap-2">
             {CSV_TABLES.map((table) => (
@@ -189,7 +195,7 @@ function BackupPanel() {
             Restore from a backup file. This replaces all current data.
           </p>
           <div className="mt-2">
-            <label className="btn-outline cursor-pointer">
+            <label className="btn-outline cursor-pointer focus-within:outline focus-within:outline-2 focus-within:outline-brass">
               Choose backup file…
               <input
                 ref={fileRef}
@@ -334,8 +340,7 @@ function SnapshotsPanel() {
     <Panel title="Snapshots">
       <div className="space-y-4">
         <p className="text-xs text-ink-l2 dark:text-ink-2">
-          Whole-database copies stored next to the DB in <code className="font-mono">data/backups</code>. One is taken
-          automatically before every destructive operation; take one manually before big edits. The 20 newest are kept.
+          The 20 most recent copies stay in <code className="font-mono">data/backups</code>. Take a snapshot before a large edit.
         </p>
 
         <div className="flex flex-wrap items-end gap-2">
@@ -360,14 +365,14 @@ function SnapshotsPanel() {
         ) : backups.length === 0 ? (
           <EmptyState title="No snapshots yet" hint="Take one above — it copies the whole database file." />
         ) : (
-          <div className="overflow-x-auto">
+          <div className="record-list overflow-x-auto">
             <table className="w-full min-w-[560px]">
               <thead>
                 <tr>
                   <th className="th">File</th>
                   <th className="th">Taken</th>
                   <th className="th text-right">Size</th>
-                  <th className="th text-right" aria-label="Actions" />
+                  <th className="th text-right">Action</th>
                 </tr>
               </thead>
               <tbody>
@@ -376,10 +381,10 @@ function SnapshotsPanel() {
                     <td className="td max-w-[280px] truncate font-mono text-xs" title={b.file}>
                       {b.file}
                     </td>
-                    <td className="td whitespace-nowrap text-xs tabular-nums text-ink-l2 dark:text-ink-2">
+                    <td data-label="Taken" className="td whitespace-nowrap text-xs tabular-nums text-ink-l2 dark:text-ink-2">
                       {new Date(b.mtime).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' })}
                     </td>
-                    <td className="td text-right text-xs tabular-nums">{fmtSize(b.size)}</td>
+                    <td data-label="Size" className="td text-right text-xs tabular-nums">{fmtSize(b.size)}</td>
                     <td className="td text-right">
                       <button className="btn-outline px-2 py-1 text-xs" onClick={() => openRestore(b)}>
                         Restore
@@ -394,7 +399,7 @@ function SnapshotsPanel() {
       </div>
 
       {/* Typed-confirmation restore */}
-      <Modal open={target !== null} onClose={() => setTarget(null)} title="Restore snapshot?">
+      <Modal open={target !== null} onClose={() => setTarget(null)} title="Restore snapshot?" busy={restoring}>
         <div className="space-y-4">
           <div className="rounded-ctl border border-neg/35 bg-neg-dim px-3 py-2 text-sm text-neg-deep dark:text-neg">
             This REPLACES all current data with the snapshot.
@@ -497,7 +502,7 @@ function CategoriesEditor({ categories, refetch }: { categories: Category[]; ref
   const busy = createState.loading || updateState.loading;
 
   return (
-    <div className="space-y-6">
+    <div className="divide-y divide-hairline-light dark:divide-hairline [&>div]:py-5 [&>div:first-child]:pt-0">
       {(createState.error || updateState.error) && (
         <ErrorNote error={createState.error ?? updateState.error ?? ''} />
       )}
@@ -619,6 +624,7 @@ function CategoryRow({
   return (
     <li className="flex items-center gap-2 py-1.5">
       <input
+        aria-label={`Rename ${cat.name}`}
         className="input min-w-0 flex-1"
         value={name}
         disabled={disabled}
@@ -659,7 +665,7 @@ function MergeCategories({ categories, refetch }: { categories: Category[]; refe
   const sorted = [...categories].sort((a, b) => a.name.localeCompare(b.name));
   return (
     <div className="flex flex-wrap items-end gap-2 border-t border-hairline-light pt-4 dark:border-hairline">
-      <Field label="Merge duplicates" className="w-40">
+      <Field label="Merge category" className="w-40">
         <select className="input" value={from} onChange={(e) => setFrom(e.target.value)}>
           <option value="">From…</option>
           {sorted.map((c) => (
@@ -668,7 +674,7 @@ function MergeCategories({ categories, refetch }: { categories: Category[]; refe
         </select>
       </Field>
       <span className="pb-2 text-sm text-ink-l3 dark:text-ink-3">into</span>
-      <Field label="&nbsp;" className="w-40">
+      <Field label="Merge into" className="w-40">
         <select className="input" value={into} onChange={(e) => setInto(e.target.value)}>
           <option value="">Target…</option>
           {sorted.filter((c) => String(c.id) !== from).map((c) => (
@@ -686,66 +692,5 @@ function MergeCategories({ categories, refetch }: { categories: Category[]; refe
       </button>
       {mergeState.error && <ErrorNote error={mergeState.error} />}
     </div>
-  );
-}
-
-/* ---------------------------------------------------------------- Trash */
-
-function TrashPanel() {
-  const { data, loading, error, refetch } = useApi(() => api.transactions.trash(), []);
-  const [restore, restoreState] = useAction(async (ids: number[]) => {
-    await api.transactions.restore(ids);
-    refetch();
-  });
-  const [purge, purgeState] = useAction(async (ids?: number[]) => {
-    await api.transactions.purge(ids);
-    refetch();
-  });
-  const rows = data ?? [];
-  return (
-    <Panel
-      className="[overflow-wrap:anywhere]"
-      title={`Trash${rows.length ? ` (${rows.length})` : ''}`}
-      actions={
-        rows.length > 0 ? (
-          <button
-            className="btn-ghost text-xs text-neg-deep dark:text-neg"
-            onClick={() => { if (confirm('Permanently delete all trashed transactions?')) purge(undefined); }}
-            disabled={purgeState.loading}
-          >
-            Empty trash
-          </button>
-        ) : undefined
-      }
-    >
-      {restoreState.error && <ErrorNote error={`Could not restore the transaction. ${restoreState.error}`} />}
-      {purgeState.error && <ErrorNote error={`Could not empty the trash. ${purgeState.error}`} />}
-      {loading && !data ? (
-        <Spinner />
-      ) : error ? (
-        <ErrorNote error={error} />
-      ) : rows.length === 0 ? (
-        <EmptyState title="Trash is empty" hint="Deleted transactions land here and can be restored." />
-      ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full">
-            <tbody>
-              {rows.map((t) => (
-                <tr key={t.id} className="border-b border-hairline-light last:border-0 dark:border-hairline">
-                  <td className="td w-[84px] text-xs text-ink-l3 dark:text-ink-3">{formatDate(t.date)}</td>
-                  <td className="td truncate">{t.description || t.category || '—'}</td>
-                  <td className="td text-right"><Money value={t.amount} /></td>
-                  <td className="td w-20 text-right">
-                    <button className="btn-ghost px-2 py-1 text-xs" disabled={restoreState.loading} onClick={() => restore([t.id])}>
-                      Restore
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </Panel>
   );
 }

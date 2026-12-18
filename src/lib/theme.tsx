@@ -23,17 +23,27 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setTheme] = useState<Theme>(initialTheme);
 
   useEffect(() => {
+    function sync(event: StorageEvent) {
+      if (event.key === 'theme' || event.key === null) setTheme(initialTheme());
+    }
+    window.addEventListener('storage', sync);
+    return () => window.removeEventListener('storage', sync);
+  }, []);
+
+  useEffect(() => {
     const root = document.documentElement;
     if (theme === 'dark') root.classList.add('dark');
     else root.classList.remove('dark');
-    try {
-      localStorage.setItem('theme', theme);
-    } catch {
-      /* ignore */
-    }
+    document.querySelector('meta[name=theme-color]')?.setAttribute('content', theme === 'dark' ? '#0f0e0c' : '#f3f0e9');
   }, [theme]);
 
-  const toggle = () => setTheme((t) => (t === 'dark' ? 'light' : 'dark'));
+  function toggle() {
+    const next = theme === 'dark' ? 'light' : 'dark';
+    setTheme(next);
+    try {
+      localStorage.setItem('theme', next);
+    } catch { /* Continue with a per-tab preference. */ }
+  }
   return <Ctx.Provider value={{ theme, toggle }}>{children}</Ctx.Provider>;
 }
 

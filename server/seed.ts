@@ -48,7 +48,7 @@ export function seedIfEmpty(db: Db): boolean {
     }
 
     // The payday planner requires a card limit. Set it only for the new demo card.
-    db.prepare('UPDATE accounts SET credit_limit = 5000 WHERE id = ?').run(TRAVEL_CARD);
+    db.prepare('UPDATE accounts SET credit_limit = 4375 WHERE id = ?').run(TRAVEL_CARD);
 
     // ---- Categories (persistent) ----
     const insCat = db.prepare('INSERT INTO categories (name, kind, sort_order) VALUES (?, ?, ?)');

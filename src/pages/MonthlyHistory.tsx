@@ -1,3 +1,4 @@
+import { ForecastTabs } from '../components/ForecastTabs';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Bar, CartesianGrid, Cell, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
@@ -12,8 +13,9 @@ const gold = 'text-brass-deep dark:text-brass';
 const line = 'border-hairline-light dark:border-hairline';
 const tone = (n: number) => n < 0 ? 'text-neg-deep dark:text-neg' : n > 0 ? 'text-pos-deep dark:text-pos' : muted;
 const signed = (n: number) => (n > 0 ? '+' : '') + eur(n);
-const columns = 'md:grid-cols-[1.4fr_repeat(6,minmax(0,1fr))]';
+const columns = 'xl:grid-cols-[1.4fr_repeat(6,minmax(0,1fr))]';
 const windows = [3, 6, 12] as const;
+const axis = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 0 });
 type WindowSize = typeof windows[number];
 type Forecast = ReturnType<typeof monthlyForecast>;
 
@@ -44,12 +46,12 @@ function Estimate({ rows, size, setSize, model }: {
   if (target && target !== rows.at(-1)?.month && prediction) {
     chart.push({ month: target, partial: false, income: null, spending: null, forecast: prediction.spending });
   }
-  return <section className="card-hero p-4 sm:p-5">
+  return <section className="panel">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <h2 className="text-sm font-semibold">{target && formatMonth(target)} · Full-month estimate</h2>
-      <div role="group" aria-label="Months used for forecast" className={cx('flex rounded-lg border p-0.5', line)}>
+      <h2 className="section-title">{target && formatMonth(target)} · Full-month estimate</h2>
+      <div role="group" aria-label="Months used for forecast" className="segments">
         {windows.map(n => <button key={n} aria-pressed={n === size} onClick={() => setSize(n)}
-          className={cx('rounded-md px-3 py-1 text-xs', size === n ? 'bg-brass-dim ' + gold : muted)}>{n} months</button>)}
+          >{n} months</button>)}
       </div>
     </div>
     {prediction ? <div className="my-4 grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -60,7 +62,7 @@ function Estimate({ rows, size, setSize, model }: {
         ['Avg. absolute error', eur(meanError), ''],
       ].map(([label, amount, color]) => <div key={label}>
         <p className={cx('text-xs', muted)}>{label}</p>
-        <div className={cx('mt-1 text-lg font-semibold tracking-tight sm:text-2xl', color)}>{amount}</div>
+        <div className={cx('mt-1 text-lg font-semibold tracking-tight [overflow-wrap:anywhere] sm:text-2xl', color)}>{amount}</div>
       </div>)}
     </div> : <p className={cx('my-4 text-sm', muted)}>This estimate needs {size} consecutive full months of records.</p>}
     <div className="h-48">
@@ -69,8 +71,7 @@ function Estimate({ rows, size, setSize, model }: {
           <CartesianGrid stroke={CHART.grid} vertical={false} />
           <XAxis dataKey="month" tick={CHART_TICK} tickLine={false} axisLine={false} minTickGap={18}
             tickFormatter={m => formatMonth(m).replace(' 20', ' ’')} />
-          <YAxis width={42} tickLine={false} axisLine={false} tick={CHART_TICK}
-            tickFormatter={v => v === 0 ? '€0' : '€' + v / 1000 + 'k'} />
+          <YAxis width={50} tickLine={false} axisLine={false} tick={CHART_TICK} tickFormatter={v => axis.format(v)} />
           <Tooltip contentStyle={CHART_TOOLTIP} cursor={CHART_CURSOR} formatter={v => eur(Number(v))}
             labelFormatter={m => formatMonth(String(m)) + (chart.find(c => c.month === m)?.partial ? ' · Partial' : '')} />
           {(['income', 'spending'] as const).map(key =>
@@ -86,7 +87,7 @@ function Estimate({ rows, size, setSize, model }: {
     <div className={cx('flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs', muted)}>
       {['Income', 'Spending', 'Spending estimate'].map((name, i) =>
         <span key={name} className="flex items-center gap-1.5">
-          <span className={i === 2 ? 'w-5 border-t-2 border-dashed border-brass' : 'h-2 w-2 rounded-sm'}
+          <span className={i === 2 ? 'w-5 border-t-2 border-dashed border-[var(--accent)]' : 'h-2 w-2 rounded-sm'}
             style={{ backgroundColor: [CHART.income, CHART.spending][i] }} />{name}
         </span>)}
     </div>
@@ -105,14 +106,14 @@ function Month({ row: r, estimate }: { row: HistoryRow; estimate?: number }) {
     ['Net transfers', signed(r.transfers), muted], ['Change', signed(r.change), tone(r.change)], ['Closing net', eur(r.closing), 'font-medium'],
   ];
   return <details className={cx('group border-t', line)}>
-    <summary className={cx('grid cursor-pointer list-none grid-cols-2 gap-2 px-4 py-3 text-right text-[13px] hover:bg-brass-dim group-open:bg-brass-dim md:items-center [&::-webkit-details-marker]:hidden',
+    <summary className={cx('grid cursor-pointer list-none grid-cols-2 gap-2 px-4 py-3 text-right text-[13px] hover:bg-brass-dim group-open:bg-brass-dim xl:items-center [&::-webkit-details-marker]:hidden',
       columns)}>
-      <span className="col-span-2 flex flex-wrap items-center gap-1.5 text-left font-semibold md:col-span-1">
+      <span className="col-span-2 flex flex-wrap items-center gap-1.5 text-left font-semibold xl:col-span-1">
         <span aria-hidden className={cx('group-open:rotate-90', gold)}>›</span>{formatMonth(r.month)}
         {r.status !== 'full' && <span className="badge-warn">{gap ? 'No data' : 'Partial'}</span>}
       </span>
-      {fields.map(([name, value, color]) => <span key={name} className={cx('text-left md:text-right', color)}>
-        <span className={cx('block text-[11px] font-normal md:hidden', muted)}>{name}</span>{gap ? '–' : value}
+      {fields.map(([name, value, color]) => <span key={name} className={cx('text-left xl:text-right', color)}>
+        <span className={cx('block text-[11px] font-normal xl:hidden', muted)}>{name}</span>{gap ? '–' : value}
       </span>)}
     </summary>
     {gap ? <p className="p-4 text-xs">No posted activity recorded. Excluded from estimates.</p> :
@@ -143,10 +144,15 @@ function Month({ row: r, estimate }: { row: HistoryRow; estimate?: number }) {
 export default function MonthlyHistory() {
   const { data, loading, refetch, error } = useApi(api.monthlyHistory);
   const [size, setSize] = useState<WindowSize>(6);
-  if (error) return <ErrorNote error={error} />;
-  if (!data) return <Spinner label="Reading monthly balances…" />;
+  if (error || !data) return <>
+    <PageHeader title="Monthly history" /><ForecastTabs />
+    {error ? <ErrorNote error={error} /> : <Spinner label="Reading monthly balances…" />}
+  </>;
   const { rows, first, through } = data;
-  if (!rows.length) return <EmptyState title="No monthly records yet" />;
+  if (!rows.length) return <>
+    <PageHeader title="Monthly history" /><ForecastTabs />
+    <EmptyState title="No monthly records yet" hint="Add your first transaction to start a monthly history." />
+  </>;
   const model = monthlyForecast(rows, size);
   return <div className="relative">
     <PageHeader title="Monthly history" subtitle={'Euro accounts · Posted activity from ' + formatDate(first) + ' through ' + formatDate(through)}
@@ -154,16 +160,17 @@ export default function MonthlyHistory() {
         <button className="btn-ghost text-xs" onClick={() => exportHistory(rows, model, size)}>Export CSV</button>
         <button className="btn-outline text-xs" disabled={loading} onClick={refetch}>Refresh from ledger</button>
       </>} />
+    <ForecastTabs />
     <Estimate rows={rows} size={size} setSize={setSize} model={model} />
-    <section className="card mt-4">
+    <section className="card mt-4 overflow-hidden">
       <div className="p-4">
-        <h2 className="text-sm font-semibold">Month by month</h2>
+        <h2 className="section-title">Month by month</h2>
         <p className={cx('mt-1 text-xs leading-relaxed', muted)}>
           Net balances include bank accounts, wallets, cards and tracked debt. Refunds reduce spending. Transfers include money sent abroad and payments that post in different months. Pending holds are excluded.
           {' '}Open a month for balances and categories.
         </p>
       </div>
-      <div className={cx('hidden gap-2 px-4 pb-2 text-right text-[11px] font-medium md:grid', columns, muted)}>
+      <div className={cx('hidden gap-2 px-4 pb-2 text-right text-[11px] font-medium xl:grid', columns, muted)}>
         <span className="text-left">Month</span><span>Opening net</span><span>Income</span><span>Spent</span>
         <span>Net transfers</span><span>Change</span><span>Closing net</span>
       </div>

@@ -1,11 +1,13 @@
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { useEffect, useRef, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { Account, AccountWithBalance, AccountType, SqlBool, BalanceCheckDerived } from '../../shared/types';
 import { api, useApi, useAction } from '../api/client';
 import { Panel, PageHeader, KpiCard, Money, Badge, Field, Spinner, ErrorNote, EmptyState } from '../components/ui';
 import { Modal } from '../components/Modal';
-import { IconPlus } from '../components/icons';
-import { cx, eur, formatDate, todayISO } from '../lib/format';
+import { Link } from 'react-router-dom';
+import { useViews } from '../components/Views';
+import { IconPlus, IconEdit, IconTrash, IconChevron } from '../components/icons';
+import { cx, eur, formatDate, displayDate, todayISO } from '../lib/format';
 import { round2 } from '../../shared/calc';
 
 const TYPE_LABELS: Record<AccountType, string> = {
@@ -32,6 +34,7 @@ function TypeBadge({ type, isLiability }: { type: AccountType; isLiability?: boo
 // ---- Inline opening-balance editor -----------------------------------------
 
 function OpeningBalanceCell({ account, onSaved }: { account: AccountWithBalance; onSaved: () => void }) {
+  const cancelled = useRef(false);
   const [value, setValue] = useState<string>(String(account.opening_balance));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -43,7 +46,8 @@ function OpeningBalanceCell({ account, onSaved }: { account: AccountWithBalance;
 
   async function commit() {
     const parsed = Number(value);
-    if (!Number.isFinite(parsed)) {
+    if (cancelled.current || !value.trim() || !Number.isFinite(parsed)) {
+      cancelled.current = false;
       setValue(String(account.opening_balance)); // revert to last known-good value
       setError(null);
       return;
@@ -82,6 +86,7 @@ function OpeningBalanceCell({ account, onSaved }: { account: AccountWithBalance;
             e.preventDefault();
             (e.target as HTMLInputElement).blur();
           } else if (e.key === 'Escape') {
+            cancelled.current = true;
             setValue(String(account.opening_balance));
             (e.target as HTMLInputElement).blur();
           }
@@ -334,6 +339,9 @@ function DeleteModal({
 // ---- Page -------------------------------------------------------------------
 
 export default function Accounts() {
+  const { view, navigation } = useViews('Account views', {
+    balances: 'Balances', credit: 'Credit & borrowing', worth: 'Net worth',
+  });
   const accountsState = useApi(() => api.accounts.list(), []);
   const summaryState = useApi(() => api.summary(), []);
   const checksState = useApi(() => api.balanceChecks.list(), []);
@@ -399,7 +407,7 @@ export default function Accounts() {
     <div>
       <PageHeader
         title="Accounts"
-        subtitle="Balances across your current and savings accounts, cards, wallets and external tracking."
+        subtitle="Posted balances in euros. Expand an account to compare the ledger with a statement."
         actions={
           <button className="btn-primary" onClick={openAdd}>
             <IconPlus className="h-4 w-4" />
@@ -408,54 +416,98 @@ export default function Accounts() {
         }
       />
 
-      {/* KPI row */}
-      <div className="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {summaryState.error ? (
-          <div className="sm:col-span-2 lg:col-span-3">
-            <ErrorNote error={summaryState.error} />
-          </div>
-        ) : (
-          <>
-            <KpiCard
-              label="Net liquid position"
-              value={<Money value={summary?.net_liquid_position ?? 0} />}
-              tone={(summary?.net_liquid_position ?? 0) < 0 ? 'neg' : 'pos'}
-              sub="liquid accounts only, excludes external accounts"
-            />
-            <KpiCard
-              label="Owed on cards"
-              value={<Money value={summary?.owed_on_cards ?? 0} />}
-              tone="neg"
-              sub="outstanding credit-card balances"
-            />
-            <KpiCard
-              label="Safety net (available now)"
-              value={<Money value={summary?.safety_net ?? 0} />}
-              tone={(summary?.safety_net ?? 0) >= 0 ? 'pos' : 'neg'}
-              sub={`cash ${eur(summary?.available_cash ?? 0)} + unused credit ${eur(summary?.available_credit ?? 0)}`}
-            />
-            <KpiCard
-              label="Money out / external"
-              value={<Money value={moneyOutExternal} />}
-              tone={moneyOutExternal < 0 ? 'neg' : 'pos'}
-              sub="sum of external-type account balances"
-            />
-          </>
-        )}
-      </div>
-
+      {navigation}
+      {summaryState.error && <ErrorNote error={summaryState.error} />}
+      {view === 'balances' && <>
+        {summary && <div className="kpi-band mb-4">
+          <KpiCard label="Net liquid position" value={eur(summary.net_liquid_position)} hero
+            tone={summary.net_liquid_position < 0 ? 'neg' : 'neutral'} sub="Liquid accounts after liabilities" />
+          <KpiCard label="Bank & wallet balances" value={eur(summary.available_cash)}
+            tone={summary.available_cash < 0 ? 'neg' : 'neutral'} sub="Excludes unused credit" />
+          <KpiCard label="Owed on cards" value={eur(summary.owed_on_cards)} tone="warn" sub="Posted debt before holds" />
+          <KpiCard label="Unused card credit" value={eur(summary.available_credit)}
+            sub={<Link to="?view=credit" className="text-link">View limits & holds →</Link>} />
+        </div>}
+        <Panel title="Account balances" actions={<Link to="/transactions" className="text-link">Transactions →</Link>}>
+          {loading && !accountsState.data ? <Spinner label="Loading accounts…" />
+            : accountsState.error ? <ErrorNote error={accountsState.error} />
+            : !accounts.length ? <EmptyState title="No accounts yet" hint="Add your first account to start tracking balances." />
+            : <div className="divide-y divide-hairline-light dark:divide-hairline">
+              {accounts.map(a => {
+                const checks = checksByAccount.get(a.id) ?? [];
+                const open = openChecks.has(a.id);
+                return <article key={a.id}>
+                  <div className="account-row">
+                    <div>
+                      <Link className="font-semibold hover:underline" to={'/transactions?account_id=' + a.id}>{a.name}</Link>
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-l2 dark:text-ink-2">
+                        <TypeBadge type={a.type} isLiability={a.is_liability === 1} />
+                        {a.currency} · {a.liquid ? 'Liquid' : 'Excluded'}
+                      </div>
+                    </div>
+                    <div className="text-right xl:order-3">
+                      <div className="label">Posted</div>
+                      <Money value={a.balance} className="text-base font-semibold" />
+                      {!!a.pending_balance && <p className="text-xs text-ink-l2 dark:text-ink-2">
+                        {eur(a.balance_including_pending ?? a.balance)} incl. pending
+                      </p>}
+                    </div>
+                    <div className="text-[13px] xl:order-1">
+                      <span className="label">Confirmed through</span>{a.data_through ? displayDate(a.data_through) : 'Unconfirmed'}
+                    </div>
+                    <div className="text-right xl:order-2">
+                      <div className="label">Opening balance</div>
+                      <OpeningBalanceCell account={a} onSaved={afterMutation} />
+                    </div>
+                    <div className="col-span-2 flex items-center justify-between xl:order-4 xl:col-span-1">
+                      <button className="text-link py-2 text-[13px]" aria-expanded={open} onClick={() => toggleChecks(a.id)}>
+                        Checks ({checks.length}) <IconChevron className={cx('h-4 w-4', open && 'rotate-90')} />
+                      </button>
+                      <div className="flex">
+                        <button className="icon-btn" title="Edit account" aria-label={'Edit ' + a.name} onClick={() => openEdit(a)}><IconEdit /></button>
+                        <button className="icon-btn hover:text-neg-deep dark:hover:text-neg" title="Delete account" aria-label={'Delete ' + a.name} onClick={() => setDeleting(a)}><IconTrash /></button>
+                      </div>
+                    </div>
+                  </div>
+                  {open && <div className="mb-4 space-y-3 rounded-ctl bg-surface-l3 p-3 dark:bg-surface-2">
+                    <p className="text-[13px] text-ink-l2 dark:text-ink-2">
+                      {a.last_txn_date ? 'Last transaction ' + displayDate(a.last_txn_date) : 'No transactions yet'}
+                      {a.coverage_note && ' · ' + a.coverage_note}
+                    </p>
+                    {a.notes && <p className="break-words">{a.notes}</p>}
+                    {checksState.error ? <ErrorNote error={checksState.error} />
+                      : <CheckpointsSection account={a} checks={checks} refetch={checksState.refetch} />}
+                  </div>}
+                </article>;
+              })}
+              <div className="flex flex-wrap justify-between gap-2 pt-4 text-[13px]">
+                <span>All {accounts.length} accounts, including {eur(moneyOutExternal)} in external tracking</span>
+                <strong>{eur(totalBalance)}</strong>
+              </div>
+            </div>}
+        </Panel>
+      </>}
+      {view === 'credit' && <>
+        {summary && <div className="mb-4 kpi-band">
+          <KpiCard label="Unused credit" value={eur(summary.available_credit)} sub="After pending charges" />
+          <KpiCard label="Balances plus unused credit" value={eur(summary.safety_net)}
+            sub="Includes borrowing capacity. Check the forecast before spending." />
+          <KpiCard label="Owed on cards" value={eur(summary.owed_on_cards)}
+            sub={<Link to="/forecast" className="text-link">Check repayment limits →</Link>} />
+        </div>}
+        {summary && !summary.credit_cards.length && !summary.borrowing_accounts.length && <EmptyState title="No credit lines or loans" />}
       {/* Credit lines: limit, owed, available */}
       {summary && summary.credit_cards.length > 0 && (
-        <Panel title="Credit lines" className="mb-5">
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[460px]">
+        <Panel title="Credit lines" actions={<Link className="text-link" to="/cards">Cards & cycles →</Link>} className="mb-5">
+          <div className="record-list">
+            <table className="w-full">
               <thead>
                 <tr>
                   <th className="th">Card</th>
                   <th className="th text-right">Limit</th>
                   <th className="th text-right">Used incl. pending</th>
                   <th className="th text-right">Available</th>
-                  <th className="th">Used</th>
+                  <th className="th">Utilisation</th>
                 </tr>
               </thead>
               <tbody>
@@ -464,14 +516,14 @@ export default function Accounts() {
                   return (
                     <tr key={c.id} className="border-b border-hairline-light last:border-0 dark:border-hairline">
                       <td className="td font-medium">{c.name}</td>
-                      <td className="td text-right tabular-nums">{c.limit > 0 ? eur(c.limit) : <span className="text-ink-l3 dark:text-ink-3">set limit</span>}</td>
-                      <td className="td text-right tabular-nums text-neg-deep dark:text-neg">
+                      <td data-label="Limit" className="td text-right tabular-nums">{c.limit > 0 ? eur(c.limit) : <span className="text-ink-l3 dark:text-ink-3">set limit</span>}</td>
+                      <td data-label="Used incl. pending" className="td text-right tabular-nums text-neg-deep dark:text-neg">
                         {eur(c.total_with_pending)}
                         {c.pending !== 0 && <div className="text-xs text-ink-l3 dark:text-ink-3">{eur(c.pending)} pending</div>}
                       </td>
-                      <td className="td text-right tabular-nums text-pos-deep dark:text-pos">{eur(c.available)}</td>
-                      <td className="td">
-                        <div className="h-2 w-28 overflow-hidden rounded-full bg-surface-l3 dark:bg-surface-3">
+                      <td data-label="Available" className="td text-right tabular-nums">{eur(c.available)}</td>
+                      <td className="td"><span className="text-xs">{c.limit > 0 ? Math.round((c.total_with_pending / c.limit) * 100) + '%' : 'No limit set'}</span>
+                        <div className="h-2 w-full min-w-24 overflow-hidden rounded-full bg-surface-l3 dark:bg-surface-3">
                           <div
                             className={cx('h-full rounded-full', usedPct > 90 ? 'bg-neg' : usedPct > 70 ? 'bg-warn' : 'bg-pos')}
                             style={{ width: `${usedPct}%` }}
@@ -485,7 +537,7 @@ export default function Accounts() {
             </table>
           </div>
           <p className="mt-2 text-xs text-ink-l3 dark:text-ink-3">
-            Set each card’s limit via Edit. Available = limit − owed; the safety net is your cash plus this unused credit.
+            Available credit is the limit less posted balances and holds. Change the limit under Balances → Edit.
           </p>
         </Panel>
       )}
@@ -504,118 +556,8 @@ export default function Accounts() {
         </Panel>
       )}
 
-      {/* Net worth incl. investments & liabilities */}
-      <NetWorthPanel />
-
-      {/* Accounts table */}
-      <Panel title="All accounts">
-        {loading ? (
-          <Spinner label="Loading accounts…" />
-        ) : accountsState.error ? (
-          <ErrorNote error={accountsState.error} />
-        ) : accounts.length === 0 ? (
-          <EmptyState title="No accounts yet" hint="Add your first account to start tracking balances." />
-        ) : (
-          <div className="-mx-4 overflow-x-auto sm:mx-0">
-            <table className="w-full min-w-[820px] border-collapse">
-              <thead>
-                <tr>
-                  <th className="th">Name</th>
-                  <th className="th">Type</th>
-                  <th className="th">Currency</th>
-                  <th className="th text-right">Opening balance</th>
-                  <th className="th text-right">Current balance</th>
-                  <th className="th">Liquid</th>
-                  <th className="th">Notes</th>
-                  <th className="th text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {accounts.map((a) => {
-                  const checks = checksByAccount.get(a.id) ?? [];
-                  return (
-                    <Fragment key={a.id}>
-                      <tr className="border-t border-hairline-light dark:border-hairline">
-                        <td className="td min-w-[175px] font-medium text-ink-l1 dark:text-ink-1">
-                          {a.name}
-                          <div className="mt-0.5 text-[10.5px] font-normal text-ink-l3 dark:text-ink-3" title={a.coverage_note ?? undefined}>
-                            {a.data_through ? `updated through ${formatDate(a.data_through)}` : 'coverage not confirmed'}
-                          </div>
-                          <div className="mt-0.5 text-[10.5px] font-normal text-ink-l3 dark:text-ink-3">
-                            {a.last_txn_date ? `last transaction ${formatDate(a.last_txn_date)}` : 'no transactions yet'}
-                          </div>
-                        </td>
-                        <td className="td">
-                          <TypeBadge type={a.type} isLiability={a.is_liability === 1} />
-                        </td>
-                        <td className="td tabular-nums text-ink-l2 dark:text-ink-2">{a.currency}</td>
-                        <td className="td text-right">
-                          <OpeningBalanceCell account={a} onSaved={afterMutation} />
-                        </td>
-                        <td className="td text-right">
-                          <Money value={a.balance} accounting />
-                          {(a.pending_balance ?? 0) !== 0 && (
-                            <div className="mt-1 text-xs text-ink-l3 dark:text-ink-3">
-                              {eur(a.balance_including_pending ?? a.balance)} incl. pending
-                            </div>
-                          )}
-                        </td>
-                        <td className="td">
-                          {a.liquid === 1 ? <Badge tone="green">Yes</Badge> : <Badge tone="slate">No</Badge>}
-                        </td>
-                        <td
-                          className="td max-w-[220px] truncate text-ink-l2 dark:text-ink-2"
-                          title={a.notes ?? ''}
-                        >
-                          {a.notes || '–'}
-                        </td>
-                        <td className="td text-right">
-                          <div className="flex items-center justify-end gap-2">
-                            <button
-                              className={cx('btn-ghost px-2 py-1', openChecks.has(a.id) && 'text-brass-deep dark:text-brass')}
-                              onClick={() => toggleChecks(a.id)}
-                            >
-                              Checkpoints{checks.length > 0 ? ` (${checks.length})` : ''}
-                            </button>
-                            <button className="btn-ghost px-2 py-1" onClick={() => openEdit(a)}>
-                              Edit
-                            </button>
-                            <button className="btn-danger px-2 py-1" onClick={() => setDeleting(a)}>
-                              Delete
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                      {openChecks.has(a.id) && (
-                        <tr className="border-t border-hairline-light dark:border-hairline">
-                          <td colSpan={8} className="bg-surface-l3 px-4 py-3 dark:bg-surface-2">
-                            {checksState.error ? (
-                              <ErrorNote error={checksState.error} />
-                            ) : (
-                              <CheckpointsSection account={a} checks={checks} refetch={checksState.refetch} />
-                            )}
-                          </td>
-                        </tr>
-                      )}
-                    </Fragment>
-                  );
-                })}
-              </tbody>
-              <tfoot>
-                <tr className="border-t border-hairline-light2 dark:border-hairline-2">
-                  <td className="td font-semibold text-ink-l2 dark:text-ink-2" colSpan={4}>
-                    Total ({accounts.length} account{accounts.length === 1 ? '' : 's'})
-                  </td>
-                  <td className="td text-right font-semibold">
-                    <Money value={totalBalance} accounting />
-                  </td>
-                  <td className="td" colSpan={3} />
-                </tr>
-              </tfoot>
-            </table>
-          </div>
-        )}
-      </Panel>
+      </>}
+      {view === 'worth' && <NetWorthPanel />}
 
       <AccountModal
         open={modalOpen}
@@ -827,7 +769,7 @@ function NetWorthPanel() {
             </div>
           </div>
           <p className="mt-2 text-xs text-ink-l3 dark:text-ink-3">
-            The {eur(nw.money_out)} sent to India is money spent — not counted here.
+            Net worth excludes {eur(nw.money_out)} in external transfers.
           </p>
 
           {adding && (
@@ -835,12 +777,12 @@ function NetWorthPanel() {
               className="mt-3 flex flex-wrap items-end gap-2"
               onSubmit={(e) => { e.preventDefault(); if (name.trim()) addAction(); }}
             >
-              <input className="input max-w-[190px]" placeholder="Name (e.g. ETF portfolio, car loan)" value={name} onChange={(e) => setName(e.target.value)} />
-              <select className="input max-w-[130px]" value={kind} onChange={(e) => setKind(e.target.value as 'asset' | 'liability')}>
+              <input aria-label="Holding name" className="input max-w-[190px]" placeholder="Name (e.g. ETF portfolio, car loan)" value={name} onChange={(e) => setName(e.target.value)} />
+              <select aria-label="Holding type" className="input max-w-[130px]" value={kind} onChange={(e) => setKind(e.target.value as 'asset' | 'liability')}>
                 <option value="asset">Asset</option>
                 <option value="liability">Liability</option>
               </select>
-              <input className="input max-w-[130px] text-right tabular-nums" type="number" step="0.01" placeholder="Value" value={value} onChange={(e) => setValue(e.target.value)} />
+              <input aria-label="Value in euros" className="input max-w-[130px] text-right tabular-nums" type="number" step="0.01" placeholder="Value" value={value} onChange={(e) => setValue(e.target.value)} />
               <button className="btn-primary" type="submit">Add</button>
             </form>
           )}

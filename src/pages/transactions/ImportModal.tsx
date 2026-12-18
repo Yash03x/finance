@@ -4,7 +4,8 @@ import { api } from '../../api/client';
 import type { AccountWithBalance, ImportRow, ImportVerdict } from '../../api/client';
 import { Badge, Field, Money, Spinner, ErrorNote } from '../../components/ui';
 import { Modal } from '../../components/Modal';
-import { cx, formatDate } from '../../lib/format';
+import { formatDate } from '../../lib/format';
+import { useToast } from '../../lib/toast';
 
 import { EMPTY_MAPPING, computeRow, type AmountMode, type ColumnMapping } from '../../../shared/csvImport';
 
@@ -26,7 +27,7 @@ export function ImportModal({
   const [parsing, setParsing] = useState(false);
   const [importing, setImporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<{ imported: number; skipped: number } | null>(null);
+  const toast = useToast();
 
   // Dry-run preview: rows exactly as submitted + the server's per-row verdicts.
   const [preview, setPreview] = useState<{ rows: ImportRow[]; verdicts: ImportVerdict[] } | null>(null);
@@ -43,7 +44,6 @@ export function ImportModal({
   function onFile(file: File | undefined) {
     if (!file) return;
     setError(null);
-    setResult(null);
     setParsing(true);
     Papa.parse<Record<string, unknown>>(file, {
       header: true,
@@ -158,7 +158,8 @@ export function ImportModal({
       const res = await api.importer.run(Number(accountId), defaultType, preview.rows, {
         overrides: [...overrides],
       });
-      setResult({ imported: res.imported, skipped: res.skipped });
+      onImported();
+      toast(`Imported ${res.imported} ${res.imported === 1 ? 'row' : 'rows'} · ${res.skipped} skipped`);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -174,8 +175,8 @@ export function ImportModal({
   const toImport = counts.new + overrides.size;
 
   return (
-    <Modal open onClose={onClose} title="Import CSV" wide>
-      <div className="space-y-4">
+    <Modal open onClose={onClose} title="Import CSV" wide busy={importing && !!preview}>
+      <fieldset className="min-w-0 space-y-4" disabled={importing}>
         {/* Step 1: target account + source label */}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label="Target account">
@@ -289,40 +290,33 @@ export function ImportModal({
             {/* Step 5: preview */}
             <div>
               <div className="mb-1 text-xs font-medium text-ink-l2 dark:text-ink-2">
-                Preview — first {previewRows.length} of {parsed.length} rows · {validCount} importable
+                Preview · {previewRows.length} of {parsed.length} {parsed.length === 1 ? 'row' : 'rows'} · {validCount} importable
               </div>
-              <div className="overflow-x-auto rounded-lg border border-hairline-light2 dark:border-hairline-2">
-                <table className="w-full min-w-[560px] border-collapse text-sm">
+              <div className="rounded-ctl border border-hairline-light2 dark:border-hairline-2">
+                <table className="w-full table-fixed text-sm [overflow-wrap:anywhere]" aria-label="CSV mapping preview">
                   <thead className="border-b border-hairline-light2 dark:border-hairline-2">
                     <tr>
-                      <th className="th">Raw: {map.dateCol || '—'}</th>
-                      <th className="th">Raw: {map.descCol || '—'}</th>
-                      <th className="th">→ Date</th>
-                      <th className="th">→ Description</th>
-                      <th className="th text-right">→ Amount</th>
+                      <th className="th w-[36%] max-sm:px-2">Source</th>
+                      <th className="th w-[36%] max-sm:px-2">Ledger</th>
+                      <th className="th text-right max-sm:px-2">Amount</th>
                     </tr>
                   </thead>
                   <tbody>
                     {previewRows.map((r, i) => {
                       const c = previewComputed[i];
-                      const bad = !c.date || !Number.isFinite(c.amount);
+                      const skip = <span className="text-neg-deep dark:text-neg">Skip</span>;
                       return (
-                        <tr
-                          key={i}
-                          className={cx('border-b border-hairline-light dark:border-hairline', bad && 'opacity-50')}
-                        >
-                          <td className="td">{String(r[map.dateCol] ?? '')}</td>
-                          <td className="td max-w-[16rem] truncate">{String(r[map.descCol] ?? '')}</td>
-                          <td className="td tabular-nums">
-                            {c.date || <span className="text-red-500">skip</span>}
+                        <tr key={i} className="border-b border-hairline-light last:border-0 dark:border-hairline">
+                          <td className="td align-top max-sm:px-2">
+                            <div className="mb-1 text-xs text-ink-l2 dark:text-ink-2">{String(r[map.dateCol] ?? '')}</div>
+                            {String(r[map.descCol] ?? '')}
                           </td>
-                          <td className="td max-w-[16rem] truncate">{c.description}</td>
-                          <td className="td text-right">
-                            {Number.isFinite(c.amount) ? (
-                              <Money value={c.amount} />
-                            ) : (
-                              <span className="text-red-500">skip</span>
-                            )}
+                          <td className="td align-top max-sm:px-2">
+                            <div className="mb-1 text-xs text-ink-l2 dark:text-ink-2">{c.date || skip}</div>
+                            {c.description}
+                          </td>
+                          <td className="td text-right align-top max-sm:px-2">
+                            {Number.isFinite(c.amount) ? <Money value={c.amount} /> : skip}
                           </td>
                         </tr>
                       );
@@ -335,10 +329,10 @@ export function ImportModal({
         )}
 
         {/* Step 6: dry-run verdicts */}
-        {preview && !result && (
+        {preview && (
           <div className="rounded-lg border border-hairline-light2 p-3 dark:border-hairline-2">
             <div className="flex flex-wrap items-center gap-2 text-sm">
-              <span className="font-medium text-ink-l1 dark:text-ink-1">Dry run</span>
+              <span className="font-medium text-ink-l1 dark:text-ink-1">Import check</span>
               <Badge tone="green">{counts.new} new</Badge>
               <Badge tone="amber">{counts.duplicate} duplicate{counts.duplicate === 1 ? '' : 's'}</Badge>
               <Badge tone="red">{counts.invalid} invalid</Badge>
@@ -346,6 +340,7 @@ export function ImportModal({
                 <button
                   type="button"
                   className="btn-ghost px-2 py-1 text-xs"
+                  aria-expanded={detailsOpen}
                   onClick={() => setDetailsOpen((o) => !o)}
                 >
                   {detailsOpen ? 'Hide details' : 'Show details'}
@@ -353,94 +348,57 @@ export function ImportModal({
               )}
             </div>
             <p className="mt-1 text-xs text-ink-l2 dark:text-ink-2">
-              Nothing has been written yet. Duplicates match an existing transaction on date, amount and description —
-              tick “import anyway” to include one regardless (e.g. two identical coffees on the same day).
+              No rows saved yet.{counts.duplicate > 0 && ' Matching dates, amounts and descriptions flag duplicates. Select “Import anyway” only for a separate purchase.'}
             </p>
 
             {detailsOpen && counts.duplicate + counts.invalid > 0 && (
-              <div className="mt-2 max-h-64 overflow-auto rounded-lg border border-hairline-light dark:border-hairline">
-                <table className="w-full min-w-[620px] text-sm">
-                  <thead className="border-b border-hairline-light dark:border-hairline">
-                    <tr>
-                      <th className="th">#</th>
-                      <th className="th">Incoming row</th>
-                      <th className="th">Existing transaction</th>
-                      <th className="th text-right">Import anyway</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {preview.verdicts
-                      .filter((v) => v.status !== 'new')
-                      .map((v) => {
-                        const row = preview.rows[v.index];
-                        return (
-                          <tr key={v.index} className="border-b border-hairline-light last:border-0 dark:border-hairline">
-                            <td className="td tabular-nums text-xs text-ink-l3 dark:text-ink-3">{v.index + 1}</td>
-                            <td className="td">
-                              <div className="flex items-center gap-2">
-                                <span className="text-xs tabular-nums">{formatDate(row?.date)}</span>
-                                <span className="max-w-[13rem] truncate">{row?.description || '—'}</span>
-                                <Money value={row?.amount} />
-                              </div>
-                            </td>
-                            <td className="td">
-                              {v.status === 'duplicate' && v.existing ? (
-                                <div className="flex items-center gap-2 text-ink-l2 dark:text-ink-2">
-                                  <span className="text-xs tabular-nums">{formatDate(v.existing.date)}</span>
-                                  <span className="max-w-[13rem] truncate">{v.existing.description || '—'}</span>
-                                  <Money value={v.existing.amount} />
-                                  <span className="text-[10.5px] text-ink-l3 dark:text-ink-3">#{v.existing.id}</span>
-                                </div>
-                              ) : (
-                                <span className="text-xs text-neg-deep dark:text-neg">{v.reason ?? 'Invalid row'}</span>
-                              )}
-                            </td>
-                            <td className="td text-right">
-                              {v.status === 'duplicate' && (
-                                <input
-                                  type="checkbox"
-                                  className="h-4 w-4 rounded border-hairline-light2 accent-brass"
-                                  checked={overrides.has(v.index)}
-                                  aria-label={`Import row ${v.index + 1} anyway`}
-                                  onChange={(e) => {
-                                    const checked = e.target.checked;
-                                    setOverrides((prev) => {
-                                      const next = new Set(prev);
-                                      if (checked) next.add(v.index);
-                                      else next.delete(v.index);
-                                      return next;
-                                    });
-                                  }}
-                                />
-                              )}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                  </tbody>
-                </table>
+              <div tabIndex={0} role="region" aria-label="Rows to review"
+                className="mt-2 max-h-80 overflow-y-auto overscroll-contain [overflow-wrap:anywhere]">
+                <ul className="divide-y divide-hairline-light border-y border-hairline-light dark:divide-hairline dark:border-hairline">
+                  {preview.verdicts.filter(v => v.status !== 'new').map(v => {
+                    const row = preview.rows[v.index];
+                    return <li key={v.index} className="grid items-start gap-x-4 gap-y-3 py-3 text-[13px] sm:grid-cols-[1fr_1fr_auto]">
+                      <div>
+                        <p className="mb-1 text-xs text-[var(--muted)]">Incoming row {v.index + 1} · {formatDate(row.date)}</p>
+                        {row.description || '—'} <Money value={row.amount} />
+                      </div>
+                      {v.status === 'duplicate' ? <>
+                        <div>
+                          {v.existing ? <>
+                            <p className="mb-1 text-xs text-[var(--muted)]">Entry #{v.existing.id} · {formatDate(v.existing.date)}</p>
+                            {v.existing.description || '—'} <Money value={v.existing.amount} />
+                          </> : <span className="text-warn-deep dark:text-warn">Duplicate in this file</span>}
+                        </div>
+                        <label className="flex min-h-10 cursor-pointer items-center gap-2">
+                          <input type="checkbox" className="h-4 w-4 accent-brass"
+                            checked={overrides.has(v.index)} aria-label={`Import row ${v.index + 1} anyway`}
+                            onChange={e => {
+                              const checked = e.target.checked;
+                              setOverrides(prev => {
+                                const next = new Set(prev);
+                                if (checked) next.add(v.index);
+                                else next.delete(v.index);
+                                return next;
+                              });
+                            }} />
+                          Import anyway
+                        </label>
+                      </> : <span className="text-neg-deep dark:text-neg sm:col-span-2">{v.reason ?? 'Invalid row'}</span>}
+                    </li>;
+                  })}
+                </ul>
               </div>
             )}
           </div>
         )}
 
-        {result && (
-          <div className="rounded-lg border border-green-300 bg-green-50 px-3 py-2 text-sm text-green-700 dark:border-green-500/40 dark:bg-green-500/10 dark:text-green-300">
-            Imported {result.imported} · skipped {result.skipped}.
-          </div>
-        )}
-
         {error && <ErrorNote error={error} />}
 
-        <div className="flex justify-end gap-2 pt-1">
+        <div className="flex flex-wrap justify-end gap-2 pt-1">
           <button type="button" className="btn-ghost" onClick={onClose}>
-            {result ? 'Done' : 'Cancel'}
+            Cancel
           </button>
-          {result ? (
-            <button type="button" className="btn-primary" onClick={onImported}>
-              Refresh ledger
-            </button>
-          ) : preview ? (
+          {preview ? (
             <>
               <button
                 type="button"
@@ -467,13 +425,13 @@ export function ImportModal({
               type="button"
               className="btn-primary"
               onClick={runPreview}
-              disabled={!canImport || importing}
+              disabled={!canImport || parsing || importing}
             >
-              {importing ? 'Checking…' : `Preview ${validCount} rows`}
+              {importing ? 'Checking…' : `Preview ${validCount} ${validCount === 1 ? 'row' : 'rows'}`}
             </button>
           )}
         </div>
-      </div>
+      </fieldset>
     </Modal>
   );
 }

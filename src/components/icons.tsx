@@ -3,6 +3,7 @@
 type IconProps = { className?: string };
 const base = (className?: string) => ({
   className: className ?? 'h-5 w-5',
+  'aria-hidden': true,
   viewBox: '0 0 24 24',
   fill: 'none',
   stroke: 'currentColor',
@@ -57,7 +58,7 @@ export const IconTarget = (p: IconProps) => (
 export const IconGear = (p: IconProps) => (
   <svg {...base(p.className)}>
     <circle cx="12" cy="12" r="3" />
-    <path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-2.7 1.1V21a2 2 0 1 1-4 0v-.1A1.6 1.6 0 0 0 7 19.4a1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0-1.1-2.7H1a2 2 0 1 1 0-4h.1A1.6 1.6 0 0 0 2.6 7a1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H7a1.6 1.6 0 0 0 1-1.5V1a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 2.7 1.1l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V7a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z" />
+    <path d="M10 2h4l.7 2.7 2.1 1.2 2.7-.7 2 3.5-2 2V13l2 2-2 3.5-2.7-.7-2.1 1.3L14 22h-4l-.7-2.9-2.1-1.3-2.7.7-2-3.5 2-2v-2.3l-2-2 2-3.5 2.7.7 2.1-1.2z" />
   </svg>
 );
 export const IconPlus = (p: IconProps) => (
@@ -96,3 +97,38 @@ export const IconRupee = (p: IconProps) => (
     <path d="M6.5 4h11M6.5 8.5h11M6.5 13h3M6.5 13l8.5 7.5M9.5 13c6 0 6-9 0-9" />
   </svg>
 );
+
+export const IconBook = (p: IconProps) => (
+  <svg {...base(p.className)} strokeWidth={1.4}>
+    <path d="M12 5.5C9.7 3.6 6.3 3.2 2 4.3v15c4.2-1.2 7.7-.9 10 1.1 2.3-2 5.8-2.3 10-1.1v-15c-4.3-1.1-7.7-.7-10 1.2Zm0 0v14.9" />
+  </svg>
+);
+export const IconSun = (p: IconProps) => (
+  <svg {...base(p.className)}>
+    <circle cx="12" cy="12" r="4.5" /><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" />
+  </svg>
+);
+export const IconMoon = (p: IconProps) => (
+  <svg {...base(p.className)}><path d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z" /></svg>
+);
+export const IconLock = (p: IconProps) => (
+  <svg {...base(p.className)}>
+    <rect x="4.5" y="10" width="15" height="11" rx="2" /><path d="M8 10V7a4 4 0 1 1 8 0v3m-4 5v2" />
+  </svg>
+);
+export const IconMenu = (p: IconProps) => <svg {...base(p.className)}><path d="M3 5.5h18M3 12h18M3 18.5h18" /></svg>;
+export const IconClose = (p: IconProps) => <svg {...base(p.className)}><path d="m6 6 12 12M6 18 18 6" /></svg>;
+export const IconChevron = (p: IconProps) => <svg {...base(p.className)}><path d="m9 6 6 6-6 6" /></svg>;
+export const IconArrow = (p: IconProps) => <svg {...base(p.className)}><path d="M4 12h16m-6-6 6 6-6 6"/></svg>;
+export const IconCalendar = (p: IconProps) => (
+  <svg {...base(p.className)}>
+    <rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4m8-4v4m-7 8 2 2 4-4" />
+  </svg>
+);
+export const IconReset = (p: IconProps) => <svg {...base(p.className)}><path d="M4 5v5h5m-5 0a8 8 0 1 1 1.2 7" /></svg>;
+export const IconRefresh = (p: IconProps) => <svg {...base(p.className)}><path d="M20 5v5h-5m5 0A8 8 0 0 0 5 8m-1 11v-5h5m-5 0a8 8 0 0 0 15 2"/></svg>;
+export const IconFilter = (p: IconProps) => <svg {...base(p.className)}><path d="M3 4h18l-7 9v6l-4 2v-8z" /></svg>;
+export const IconSearch = (p: IconProps) => <svg {...base(p.className)}><circle cx="10.5" cy="10.5" r="7" /><path d="m16 16 5 5" /></svg>;
+export const IconImport = (p: IconProps) => <svg {...base(p.className)}><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" /></svg>;
+export const IconEdit = (p: IconProps) => <svg {...base(p.className)}><path d="m4 15 12-12 5 5L9 20l-6 1zM14 5l5 5" /></svg>;
+export const IconTrash = (p: IconProps) => <svg {...base(p.className)}><path d="M3 6h18M9 6V3h6v3m-9 0 1 15h10l1-15m-8 4v7m4-7v7" /></svg>;

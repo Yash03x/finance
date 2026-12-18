@@ -1,26 +1,8 @@
-import type { Transaction, TxnType } from '../../../shared/types';
+import type { Transaction } from '../../../shared/types';
 
 // ---------------------------------------------------------------------------
 // Types & small helpers
 // ---------------------------------------------------------------------------
-
-export interface Filters {
-  account_id?: string;
-  type?: string;
-  category?: string;
-  from?: string;
-  to?: string;
-  q?: string;
-  /** Min/max |amount| in EUR — applied client-side, never sent to the API. */
-  min?: string;
-  max?: string;
-}
-
-export function typeBadgeTone(type: TxnType): 'green' | 'slate' | 'violet' {
-  if (type === 'income') return 'green';
-  if (type === 'transfer') return 'violet';
-  return 'slate';
-}
 
 export function shortGroup(id: string | null): string {
   return id ? id.slice(0, 6) : '';

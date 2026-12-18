@@ -18,7 +18,7 @@ describe('forecast data on a fresh checkout', () => {
   it('can open both views using the demo ledger and never changes an existing account', () => {
     expect(seedIfEmpty(db)).toBe(true);
     const accounts = getAccountsWithBalances(db);
-    expect(paydayDefaults(accounts, getTransactions(db))?.plan.cardLimit).toBe(500000);
+    expect(paydayDefaults(accounts, getTransactions(db))?.plan.cardLimit).toBe(437500);
     expect(getMonthlyHistory(db).rows.at(-1)?.closing).toBe(getSummary(db).net_liquid_position);
     db.prepare("UPDATE accounts SET credit_limit=600 WHERE name='Travel card'").run();
     expect(seedIfEmpty(db)).toBe(false);
@@ -108,6 +108,20 @@ describe('balance checkpoints across books', () => {
     expect(getSummary(db).available_cash).toBe(360);
     expect(getSummary(db).net_liquid_position).toBe(360);
     expect(lastCompleteMonth(getAccounts(db), getTransactions(db))).toBe('2032-04');
+  });
+
+  it('keeps net refunds in the dashboard breakdown so it reconciles to the total', () => {
+    db.prepare(`INSERT INTO accounts (id,name,type,book) VALUES
+      (1,'Current','current','EU'), (2,'Savings','savings','IN')`).run();
+    db.prepare(`INSERT INTO transactions (date,account_id,type,amount,category) VALUES
+      ('2032-04-04',1,'expense',-92,'Groceries'), ('2032-04-05',1,'expense',-14,'Gear'),
+      ('2032-04-06',1,'expense',31,'Gear'), ('2032-04-08',2,'expense',-80,'Gear'),
+      ('2032-04-09',1,'income',66,'Other'), ('2032-04-10',1,'expense',-25,NULL)`).run();
+    const result = getDashboard(db, '2032-04');
+    expect(result.spending_by_category).toEqual([
+      { category: 'Groceries', amount: 92 }, { category: 'Uncategorized', amount: 25 }, { category: 'Gear', amount: -17 },
+    ]);
+    expect(result.spending_by_category.reduce((n, c) => n + c.amount, 0)).toBe(result.this_month.spending);
   });
 
   it('charts partial months while keeping the default detail month fully covered', () => {

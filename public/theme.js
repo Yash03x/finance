@@ -4,7 +4,10 @@
 (function () {
   try {
     var t = localStorage.getItem('theme');
-    if (t === 'light') document.documentElement.classList.remove('dark');
+    if (t === 'light') {
+      document.documentElement.classList.remove('dark');
+      document.querySelector('meta[name=theme-color]').content = '#f3f0e9';
+    }
     else document.documentElement.classList.add('dark');
   } catch (e) {
     /* localStorage unavailable — default (dark) class from HTML stands. */

@@ -1,3 +1,5 @@
+import { Link } from 'react-router-dom';
+import { useViews } from '../components/Views';
 import { useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import { api, useApi, useAction } from '../api/client';
@@ -5,7 +7,7 @@ import type { StatementWithLedger } from '../api/client';
 import type { AccountWithBalance, StatementDerived } from '../../shared/types';
 import { Panel, PageHeader, KpiCard, Money, Badge, Field, Spinner, ErrorNote, EmptyState } from '../components/ui';
 import { Modal } from '../components/Modal';
-import { IconPlus } from '../components/icons';
+import { IconPlus, IconEdit, IconTrash } from '../components/icons';
 import { eur, formatDate, formatMonth, thisMonth, cx } from '../lib/format';
 import { useAccountNames } from '../lib/useAccountNames';
 import { useToast } from '../lib/toast';
@@ -50,6 +52,11 @@ export default function Cards() {
   const pendingQ = useApi(() => api.cardAuthorizations(), []);
   const caSuggestionsQ = useApi(() => api.cashAdvances.suggestions(), []);
   const toast = useToast();
+  const { view, navigation } = useViews('Card views', {
+    balances: 'Balances & cycles', statements: 'Statements', costs: 'Interest & fees',
+  });
+  const [filterCard, setFilterCard] = useState('');
+  const [reviewOnly, setReviewOnly] = useState(false);
 
   const statements = statementsQ.data ?? [];
   const accounts = accountsQ.data ?? [];
@@ -122,6 +129,9 @@ export default function Cards() {
     }
     return latest;
   }, [statements]);
+
+  const visible = sortedStatements.filter(s => (!filterCard || String(s.card_account_id) === filterCard)
+    && (!reviewOnly || !s.source_verified || Math.abs(s.ledger_delta) >= 0.005));
 
   function openCreate() {
     setEditing(null);
@@ -201,8 +211,8 @@ export default function Cards() {
   return (
     <div>
       <PageHeader
-        title="Cards & Cycles"
-        subtitle="Track statement cycles, reconcile what you owe, and log the real cost of card interest & fees."
+        title="Cards & cycles"
+        subtitle="Compare posted balances, pending charges and statement totals."
         actions={
           <button
             className="btn-primary"
@@ -216,15 +226,7 @@ export default function Cards() {
         }
       />
 
-      {/* Persistent info callout (amber). */}
-      <div className="mb-5 flex items-start gap-3 rounded-ctl border border-warn/35 bg-warn-dim px-4 py-3 text-sm text-warn-deep dark:text-warn">
-        <span className="mt-0.5 shrink-0">
-          <Badge tone="amber">Heads up</Badge>
-        </span>
-        <p className="leading-relaxed">
-          Check each statement for cash advances. Record interest and fees separately so they appear in the totals below.
-        </p>
-      </div>
+      {navigation}
 
       {/* Un-flagged cash-advance suggestions (amber, actionable). */}
       {caSuggestions.length > 0 && (
@@ -248,44 +250,22 @@ export default function Cards() {
         </div>
       )}
 
-      {/* KPI + cross-check */}
-      <div className="mb-5 grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <div className="flex flex-col gap-4">
-          <KpiCard
-            label="Total interest + fees (all-time)"
-            value={eur(summaryQ.data?.all_time_interest_and_fees ?? 0)}
-            sub="All recorded card statements."
-            tone={(summaryQ.data?.all_time_interest_and_fees ?? 0) > 0 ? 'neg' : 'neutral'}
-          />
-          <KpiCard
-            label="Statement interest"
-            value={eur(totals.interest)}
-            sub={Array.from(totals.interestByCard, ([id, amount]) => (
-              <div key={id} className="flex items-baseline justify-between gap-2">
-                <span className="truncate">{accountName(id)}</span>
-                <span className="shrink-0 tabular-nums">{eur(amount)}</span>
-              </div>
-            ))}
-            tone={totals.interest > 0 ? 'warn' : 'neutral'}
-          />
-        </div>
-
-        <div className="lg:col-span-2">
-          <Panel title="Owed per card: ledger vs statement">
+      {view === 'balances' && <>
+          <Panel title="Card balances" className="mb-4" actions={<Link className="text-link" to="/accounts?view=credit">Credit limits →</Link>}>
             {loading && !accountsQ.data ? (
               <Spinner />
             ) : cardAccounts.length === 0 ? (
               <EmptyState title="No credit-card accounts" hint="Add a credit-card account to reconcile balances here." />
             ) : (
-              <div className="overflow-x-auto">
+              <div className="record-list">
                 <table className="w-full">
                   <thead>
                     <tr>
                       <th className="th">Card</th>
-                      <th className="th text-right">Posted (ledger)</th>
+                      <th className="th text-right">Posted</th>
                       <th className="th text-right">Pending</th>
                       <th className="th text-right">Including pending</th>
-                      <th className="th text-right">Latest statement balance</th>
+                      <th className="th text-right">Latest statement</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -294,20 +274,20 @@ export default function Cards() {
                       return (
                         <tr key={acc.id} className="border-t border-hairline-light dark:border-hairline">
                           <td className="td font-medium">{acc.name}</td>
-                          <td className="td text-right tabular-nums">
-                            <Money value={acc.balance} accounting />
+                          <td data-label="Posted" className="td text-right tabular-nums">
+                            <Money value={acc.balance} />
                           </td>
-                          <td className="td text-right tabular-nums">
-                            <Money value={acc.pending_balance ?? 0} accounting />
+                          <td data-label="Pending" className="td text-right tabular-nums">
+                            <Money value={acc.pending_balance ?? 0} />
                           </td>
-                          <td className="td text-right tabular-nums font-semibold">
-                            <Money value={acc.balance_including_pending ?? acc.balance} accounting />
+                          <td data-label="Including pending" className="td text-right tabular-nums font-semibold">
+                            <Money value={acc.balance_including_pending ?? acc.balance} />
                           </td>
-                          <td className="td text-right tabular-nums">
+                          <td data-label="Latest statement" className="td text-right tabular-nums">
                             {latest ? (
                               <span>
                                 {/* Shown as owed (negative) so it lines up with the ledger column's sign. */}
-                                <Money value={-latest.statement_balance} accounting />
+                                <Money value={-latest.statement_balance} />
                                 <span className="ml-1 text-xs text-ink-l3 dark:text-ink-3">
                                   {formatMonth(latest.statement_month)}
                                 </span>
@@ -324,15 +304,12 @@ export default function Cards() {
               </div>
             )}
           </Panel>
-        </div>
-      </div>
-
       {/* Current statement cycle per card */}
       {cycles.length > 0 && (
         <Panel title="Current cycle" className="mb-5">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="cycle-grid grid gap-5 md:grid-cols-2">
             {cycles.map((c) => (
-              <div key={c.account_id} className="rounded-card border border-hairline-light p-3.5 dark:border-hairline">
+              <div key={c.account_id} className="border-l-2 border-brass-line pl-4">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-sm font-semibold">{c.name}</span>
                   <Badge tone={c.daysUntilClose <= 5 ? 'amber' : 'slate'}>
@@ -341,10 +318,10 @@ export default function Cards() {
                       : `${c.daysUntilClose} ${c.daysUntilClose === 1 ? 'day' : 'days'} to close`}
                   </Badge>
                 </div>
-                <div className="mt-1 text-[11px] text-ink-l3 dark:text-ink-3">
-                  {formatDate(c.cycleStart)} → {formatDate(c.cycleEnd)} · closes on the {c.cycle_day}.
+                <div className="mt-1 text-xs text-ink-l3 dark:text-ink-3">
+                  {formatDate(c.cycleStart)} → {formatDate(c.cycleEnd)}
                 </div>
-                <dl className="mt-3 space-y-1.5 text-[12.5px]">
+                <dl className="mt-3 space-y-1.5 text-[13px]">
                   <div className="flex items-center justify-between gap-2">
                     <dt className="text-ink-l2 dark:text-ink-2">Spend this cycle</dt>
                     <dd className="font-semibold tabular-nums text-neg-deep dark:text-neg">{eur(c.spendThisCycle)}</dd>
@@ -358,7 +335,7 @@ export default function Cards() {
                   <div className="flex items-center justify-between gap-2">
                     <dt className="text-ink-l2 dark:text-ink-2">Posted balance owed</dt>
                     <dd className="font-semibold tabular-nums">
-                      <Money value={-c.projectedStatement} accounting />
+                      <Money value={-c.projectedStatement} />
                     </dd>
                   </div>
                   {c.pending !== 0 && (
@@ -385,7 +362,7 @@ export default function Cards() {
           <p className="mb-3 text-sm text-ink-l2 dark:text-ink-2">
             These authorizations reduce available credit. They are excluded from posted balances and spending until they settle.
           </p>
-          <div className="overflow-x-auto">
+          <div className="record-list">
             <table className="w-full">
               <thead><tr>
                 <th className="th">Date</th><th className="th">Card</th>
@@ -395,10 +372,10 @@ export default function Cards() {
               <tbody>{pending.map((p) => (
                 <tr key={p.id} className="border-t border-hairline-light dark:border-hairline">
                   <td className="td whitespace-nowrap">{formatDate(p.date)}</td>
-                  <td className="td">{accountName(p.account_id)}</td>
-                  <td className="td">{p.description} <Badge tone="amber">Pending</Badge></td>
-                  <td className="td text-right tabular-nums"><Money value={p.amount} accounting /></td>
-                  <td className="td whitespace-nowrap">{formatDate(p.observed_on)}</td>
+                  <td data-label="Card" className="td">{accountName(p.account_id)}</td>
+                  <td data-label="Payment" className="td">{p.description} <Badge tone="amber">Pending</Badge></td>
+                  <td data-label="Amount" className="td text-right tabular-nums"><Money value={p.amount} /></td>
+                  <td data-label="Observed" className="td whitespace-nowrap">{formatDate(p.observed_on)}</td>
                 </tr>
               ))}</tbody>
             </table>
@@ -406,122 +383,89 @@ export default function Cards() {
         </Panel>
       )}
 
-      {/* Statements table */}
-      <Panel title="Statements">
-        {statements.length > 0 && (
-          <p className="mb-2 font-medium">
-            {statements.filter((s) => s.source_verified && Math.abs(s.ledger_delta) < 0.005).length} of {statements.length} statements reconciled
-            {' · '}{statements.reduce((sum, s) => sum + (s.source_matched_rows ?? 0), 0)} source entries matched
-          </p>
-        )}
-        <p className="mb-3 text-sm text-ink-l2 dark:text-ink-2">
-          Reconciled statements match every printed entry and the closing balance.
-          Checks use posting dates where supplied, otherwise the statement containing the entry.
-        </p>
-        {loading && !statementsQ.data ? (
-          <Spinner />
-        ) : sortedStatements.length === 0 ? (
-          <EmptyState
-            title="No statements logged yet"
-            hint={
-              cardAccounts.length === 0
-                ? 'Add a credit-card account first, then log its statement cycles.'
-                : 'Add a statement to start tracking due dates, interest and fees.'
-            }
-          />
-        ) : (
-          <div className="overflow-x-auto">
+      </>}
+      {view === 'costs' && <>
+        <div className="kpi-band mb-4">
+          <KpiCard label="Total financing cost" value={eur(summaryQ.data?.all_time_interest_and_fees)}
+            tone="warn" hero sub="All recorded statements" />
+          <KpiCard label="Statement interest" value={eur(totals.interest)} />
+          <KpiCard label="Statement fees" value={eur(totals.fees)} />
+        </div>
+        <Panel title="Interest by card" actions={<Link className="text-link" to="?view=statements">Review statements →</Link>}>
+          {totals.interestByCard.size === 0 && <EmptyState title="No statements recorded" />}
+          {Array.from(totals.interestByCard, ([id, amount]) => (
+            <div key={id} className="flex items-center justify-between gap-3 border-t border-hairline-light py-3 dark:border-hairline">
+              <span>{accountName(id)}</span><strong>{eur(amount)}</strong>
+            </div>
+          ))}
+          <p className="mt-3 text-[13px] text-ink-l2 dark:text-ink-2">Check each statement for cash advances. Record interest and fees separately to include both in these totals.</p>
+        </Panel>
+      </>}
+      {view === 'statements' && <Panel title="Statements" actions={<div className="flex flex-wrap items-center gap-3">
+        <select className="input w-auto" aria-label="Filter statements by card" value={filterCard} onChange={e => setFilterCard(e.target.value)}>
+          <option value="">All cards</option>
+          {cardAccounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+        </select>
+        <label className="flex items-center gap-2 text-[13px]">
+          <input type="checkbox" checked={reviewOnly} onChange={e => setReviewOnly(e.target.checked)} />Needs review
+        </label>
+      </div>}>
+        {statements.length > 0 && <p className="mb-3 text-[13px] text-ink-l2 dark:text-ink-2">
+          {statements.filter(s => s.source_verified && Math.abs(s.ledger_delta) < 0.005).length} of {statements.length} statements reconciled
+          {' · '}{statements.reduce((sum, s) => sum + (s.source_matched_rows ?? 0), 0)} source entries matched.
+          {' '}Reconciliation checks each entry and the closing balance.
+        </p>}
+        {loading && !statementsQ.data ? <Spinner /> : !visible.length ?
+          <EmptyState title={statements.length ? 'No matching statements' : 'No statements yet'}
+            hint={statements.length ? 'Change the filters to see more statements.' : cardAccounts.length ? 'Add a statement to track due dates, interest and fees.' : 'Add a credit card under Accounts first.'} />
+          : <div className="record-list overflow-x-auto">
             <table className="w-full">
-              <thead>
-                <tr>
-                  <th className="th">Card</th>
-                  <th className="th">Month</th>
-                  <th className="th text-right">Statement balance</th>
-                  <th className="th text-right">Ledger @ close</th>
-                  <th className="th text-center">Reconciliation</th>
-                  <th className="th">Due date</th>
-                  <th className="th text-right">Amount paid</th>
-                  <th className="th text-right">Interest</th>
-                  <th className="th text-right">Fees</th>
-                  <th className="th text-center">Paid in full</th>
-                  <th className="th">Notes</th>
-                  <th className="th text-right">Actions</th>
-                </tr>
-              </thead>
+              <thead><tr>
+                <th className="th">Card / month</th>
+                <th className="th text-right">Statement</th>
+                <th className="th text-right">Ledger at close</th>
+                <th className="th">Reconciliation</th>
+                <th className="th">Due date</th>
+                <th className="th text-right">Payments</th>
+                <th className="th text-right">Interest / fees</th>
+                <th className="th text-right">Actions</th>
+              </tr></thead>
               <tbody>
-                {sortedStatements.map((s) => (
-                  <tr key={s.id} className="border-t border-hairline-light dark:border-hairline">
-                    <td className="td font-medium">{accountName(s.card_account_id)}</td>
-                    <td className="td whitespace-nowrap">{formatMonth(s.statement_month)}</td>
-                    <td className="td text-right tabular-nums">{eur(s.statement_balance)}</td>
-                    <td className="td text-right tabular-nums" title={`Replayed ledger balance on ${formatDate(s.statement_date)}`}>
-                      <Money value={s.ledger_balance_asof} accounting />
-                    </td>
-                    <td className="td text-center">
-                      {Math.abs(s.ledger_delta) < 0.005 && s.source_verified !== false ? (
-                        <Badge tone="green">{s.source_verified ? `Reconciled · ${s.source_matched_rows} rows` : 'Balance matches'}</Badge>
-                      ) : (
-                        <Badge tone="red">{Math.abs(s.ledger_delta) >= 0.005 ? `Δ ${eur(s.ledger_delta)}` : 'Source mismatch'}</Badge>
-                      )}
-                    </td>
-                    <td className="td whitespace-nowrap">{s.due_date ? formatDate(s.due_date) : '–'}</td>
-                    <td className="td text-right tabular-nums">{eur(s.amount_paid)}</td>
-                    <td className="td text-right tabular-nums">
-                      <span className={cx(s.interest_charged > 0 ? 'text-neg-deep dark:text-neg' : 'text-ink-l2 dark:text-ink-2')}>
-                        {eur(s.interest_charged)}
-                      </span>
-                    </td>
-                    <td className="td text-right tabular-nums">
-                      <span className={cx(s.fees > 0 ? 'text-neg-deep dark:text-neg' : 'text-ink-l2 dark:text-ink-2')}>
-                        {eur(s.fees)}
-                      </span>
-                    </td>
-                    <td className="td text-center">
-                      {s.paid_in_full ? <Badge tone="green">Yes</Badge> : <Badge tone="red">No</Badge>}
-                    </td>
-                    <td className="td max-w-[16rem] truncate text-ink-l2 dark:text-ink-2" title={s.notes ?? ''}>
-                      {s.notes || '–'}
-                    </td>
-                    <td className="td text-right whitespace-nowrap">
-                      <div className="flex justify-end gap-1.5">
-                        <button className="btn-ghost px-2 py-1 text-xs" onClick={() => openEdit(s)}>
-                          Edit
-                        </button>
-                        <button className="btn-danger px-2 py-1 text-xs" onClick={() => onDelete(s)}>
-                          Delete
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                {visible.map(s => <tr key={s.id}>
+                  <td className="td">
+                    <div className="font-medium">{accountName(s.card_account_id)}</div>
+                    <span className="text-xs text-ink-l2 dark:text-ink-2">{formatMonth(s.statement_month)}</span>
+                    {s.notes && <details className="mt-1 text-xs"><summary className="text-link">Notes</summary><p>{s.notes}</p></details>}
+                  </td>
+                  <td className="td text-right" data-label="Statement">{eur(s.statement_balance)}</td>
+                  <td className="td text-right" data-label="Ledger at close" title={'Balance on ' + formatDate(s.statement_date)}>
+                    <Money value={s.ledger_balance_asof} />
+                  </td>
+                  <td className="td" data-label="Reconciliation">
+                    {Math.abs(s.ledger_delta) < 0.005 && s.source_verified !== false ? (
+                      <Badge tone={s.source_verified ? 'green' : 'slate'}>{s.source_verified ? 'Reconciled · ' + s.source_matched_rows + ' rows' : 'Balance matches'}</Badge>
+                    ) : (
+                      <Badge tone="red">{Math.abs(s.ledger_delta) >= 0.005 ? 'Δ ' + eur(s.ledger_delta) : 'Source mismatch'}</Badge>
+                    )}
+                  </td>
+                  <td className="td" data-label="Due date">{s.due_date ? formatDate(s.due_date) : '–'}</td>
+                  <td className="td text-right" data-label="Payments">
+                    {eur(s.amount_paid)}
+                    <div className="mt-1 text-xs text-ink-l2 dark:text-ink-2">{s.paid_in_full ? 'Paid in full' : 'Partial or unpaid'}</div>
+                  </td>
+                  <td data-label="Interest / fees" className="td text-right">
+                    {eur(s.interest_charged)}
+                    <div className="mt-1 text-xs text-ink-l2 dark:text-ink-2">{eur(s.fees)} fees</div>
+                  </td>
+                  <td className="td"><div className="flex justify-end">
+                    <button className="icon-btn" title="Edit statement" aria-label={'Edit ' + accountName(s.card_account_id) + ' ' + formatMonth(s.statement_month)} onClick={() => openEdit(s)}><IconEdit /></button>
+                    <button className="icon-btn hover:text-neg-deep dark:hover:text-neg" title="Delete statement" aria-label={'Delete ' + accountName(s.card_account_id) + ' ' + formatMonth(s.statement_month)} onClick={() => onDelete(s)}><IconTrash /></button>
+                  </div></td>
+                </tr>)}
               </tbody>
-              <tfoot>
-                <tr className="border-t-2 border-hairline-light2 font-semibold dark:border-hairline-2">
-                  <td className="td" colSpan={7}>
-                    Totals
-                  </td>
-                  <td className="td text-right tabular-nums">
-                    <span className={cx(totals.interest > 0 ? 'text-neg-deep dark:text-neg' : 'text-ink-l2 dark:text-ink-2')}>
-                      {eur(totals.interest)}
-                    </span>
-                  </td>
-                  <td className="td text-right tabular-nums">
-                    <span className={cx(totals.fees > 0 ? 'text-neg-deep dark:text-neg' : 'text-ink-l2 dark:text-ink-2')}>
-                      {eur(totals.fees)}
-                    </span>
-                  </td>
-                  <td className="td text-xs font-normal text-ink-l2 dark:text-ink-2" colSpan={3}>
-                    Interest + fees:{' '}
-                    <span className={cx('font-semibold tabular-nums', totals.sum > 0 ? 'text-neg-deep dark:text-neg' : 'text-ink-l2 dark:text-ink-2')}>
-                      {eur(totals.sum)}
-                    </span>
-                  </td>
-                </tr>
-              </tfoot>
             </table>
-          </div>
-        )}
-      </Panel>
+          </div>}
+      </Panel>}
 
       {/* Add / edit modal */}
       <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={editing ? 'Edit statement' : 'Add statement'} wide>

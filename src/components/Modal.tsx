@@ -1,49 +1,38 @@
-import { useEffect, type ReactNode } from 'react';
+import { useLayoutEffect, useId, useRef, type ReactNode } from 'react';
+import { IconClose } from './icons';
+import { cx } from '../lib/format';
 
-export function Modal({
-  open,
-  onClose,
-  title,
-  children,
-  wide,
-}: {
-  open: boolean;
-  onClose: () => void;
-  title: string;
-  children: ReactNode;
-  wide?: boolean;
+export function Modal({ open, onClose, title, children, wide, busy = false }: {
+  open: boolean; onClose: () => void; title: string; children: ReactNode; wide?: boolean; busy?: boolean;
 }) {
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+  const ref = useRef<HTMLDialogElement>(null);
+  const label = useId();
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || !open) return;
+    const opener = document.activeElement;
+    el.showModal();
+    return () => {
+      el.close();
+      // React may have detached the dialog before native focus restoration.
+      if (opener instanceof HTMLElement && opener.isConnected && document.activeElement === document.body) {
+        opener.focus({ preventScroll: true });
+      }
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
-
+  }, [open]);
   if (!open) return null;
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 p-4 backdrop-blur sm:p-8"
-      onMouseDown={onClose}
-    >
-      <div
-        className={`card my-4 w-full ${wide ? 'max-w-3xl' : 'max-w-lg'} p-5 shadow-pop`}
-        onMouseDown={(e) => e.stopPropagation()}
-      >
-        <div className="mb-4 flex items-center justify-between">
-          <h3 className="text-base font-semibold text-ink-l1 dark:text-ink-1">{title}</h3>
-          <button
-            className="btn-ghost px-2 py-1 hover:text-brass-deep dark:hover:text-brass"
-            onClick={onClose}
-            aria-label="Close"
-          >
-            ✕
-          </button>
-        </div>
-        {children}
+    <dialog ref={ref} aria-labelledby={label} className={cx('modal', wide ? 'max-w-3xl' : 'max-w-lg')}
+      aria-busy={busy}
+      onCancel={e => { e.preventDefault(); if (!busy) onClose(); }}
+      onClick={e => { if (!busy && e.target === e.currentTarget) onClose(); }}>
+      <div>
+        <header className="modal-header">
+          <h2 className="section-title" id={label}>{title}</h2>
+          <button type="button" className="icon-btn" disabled={busy} onClick={onClose} aria-label="Close"><IconClose /></button>
+        </header>
+        <div className="p-4 sm:p-5">{children}</div>
       </div>
-    </div>
+    </dialog>
   );
 }

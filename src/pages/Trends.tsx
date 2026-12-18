@@ -17,9 +17,12 @@ import type { CategoryTrend, Runway } from '../api/client';
 import { Panel, PageHeader, KpiCard, Spinner, ErrorNote, EmptyState } from '../components/ui';
 import { InsightStrip, INSIGHT_SECTIONS } from '../components/Insights';
 import { eur, formatMonth, cx } from '../lib/format';
-import { MONTHLY_EUR_TOOLTIP, PALETTE, REPORT_AXIS, REPORT_GRID } from '../lib/chartTheme';
+import { useViews } from '../components/Views';
+import { CHART, MONTHLY_EUR_TOOLTIP, PALETTE, REPORT_AXIS, REPORT_GRID } from '../lib/chartTheme';
 
 export default function Trends() {
+  const { view, navigation } = useViews('Trends', { categories: 'Category spending', projection: 'Balance projection' });
+  const [expanded, setExpanded] = useState(false);
   const q = useApi(() => api.trends(), []);
   const runwayQ = useApi(() => api.runway(), []);
   // Momentum only — this page is about direction, so the other groups stay elsewhere.
@@ -30,7 +33,7 @@ export default function Trends() {
     return (
       <div>
         <PageHeader title="Trends" />
-        <Spinner label="Crunching trends…" />
+        <Spinner label="Loading trends…" />
       </div>
     );
   }
@@ -50,7 +53,7 @@ export default function Trends() {
   const catByName = new Map(categories.map((c) => [c.category, c]));
   const lineData = months.map((m, i) => {
     const row: Record<string, number | string> = { month: m };
-    for (const cat of sel) row[cat] = catByName.get(cat)?.monthly[i] ?? 0;
+    sel.forEach((cat, index) => { row[`series${index}`] = catByName.get(cat)?.monthly[i] ?? 0; });
     return row;
   });
   const toggle = (cat: string) => {
@@ -80,102 +83,84 @@ export default function Trends() {
 
   return (
     <div>
-      <PageHeader
-        title="Trends"
-        subtitle={`Spending trends across ${months.length} months${data.completeThrough ? `, through ${formatMonth(data.completeThrough)}` : ''}.`}
+      <PageHeader title="Trends"
+        subtitle={view === 'projection' ? 'Compare fixed costs alone with your typical monthly spending.'
+          : `Euro spending across ${months.length} months${data.completeThrough ? ` through ${formatMonth(data.completeThrough)}` : ''}.`}
       />
-
-      <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <KpiCard label="Total tracked spend" value={eur(totalSpend)} tone="neg" sub={`across ${months.length} months`} />
-        <KpiCard label="Categories tracked" value={String(categories.length)} />
-        <KpiCard
-          label="Top category"
-          value={categories[0]?.category ?? '–'}
-          sub={categories[0] ? `${eur(categories[0].total)} all-time` : undefined}
-        />
-        <KpiCard label="Rising categories" value={String(rising)} sub="spending trending up" />
-      </div>
-
-      {runwayQ.data && (
-        <div className="mb-4">
-          <RunwayPanel r={runwayQ.data} />
+      {navigation}
+      {view === 'projection' ? (
+        runwayQ.error ? <ErrorNote error={runwayQ.error} /> :
+          runwayQ.data ? <RunwayPanel r={runwayQ.data} /> : <Spinner label="Loading projection…" />
+      ) : !categories.length ? <EmptyState title="No category spending yet" /> : <div className="space-y-4">
+        <div className="kpi-band">
+          <KpiCard label="Tracked spending" value={eur(totalSpend)} hero sub={`In ${categories.length} categories with net spending`} />
+          <KpiCard label="Top category" value={categories[0].category} sub={eur(categories[0].total)} />
+          <KpiCard label="Rising categories" value={String(rising)} sub="Latest three months vs earlier months" />
         </div>
-      )}
 
-      {movers.length > 0 && (
-        <div className="mb-4">
-          <div className="microlabel mb-2">Biggest movers — {formatMonth(months[lastIdx])} vs trailing 3-mo avg</div>
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            {movers.map((m) => (
-              <div key={m.category} className="card relative z-[1] p-3">
-                <div className="truncate text-[12.5px] font-medium text-ink-l1 dark:text-ink-1" title={m.category}>
-                  {m.category}
+        <div className={cx('grid gap-4', movers.length > 0 && 'xl:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)]')}>
+          <Panel title="Spending by category"
+            actions={<button className="text-link text-[13px]" onClick={() => setSelected(selected === null ? [] : null)}>
+              {selected === null ? 'Clear selection' : 'Reset selection'}
+            </button>}>
+            {sel.length === 0 ? <EmptyState title="Choose categories to compare" /> : (
+              <ResponsiveContainer width="100%" height={260}>
+                <LineChart data={lineData} margin={{ top: 8, right: 12, left: 0, bottom: 4 }} accessibilityLayer>
+                  <CartesianGrid {...REPORT_GRID} vertical={false} />
+                  <XAxis dataKey="month" tickFormatter={formatMonth} {...REPORT_AXIS} minTickGap={18} />
+                  <YAxis tickFormatter={eur} width={78} {...REPORT_AXIS} />
+                  <Tooltip {...MONTHLY_EUR_TOOLTIP} />
+                  {sel.map((cat, i) => <Line key={cat} dataKey={`series${i}`} name={cat} stroke={colorOf(cat)}
+                    dot={months.length === 1} strokeWidth={2} isAnimationActive={false} />)}
+                </LineChart>
+              </ResponsiveContainer>
+            )}
+            <div className="mt-3 flex flex-wrap gap-1.5" role="group" aria-label="Chart categories">
+              {categories.filter((c, i) => expanded || i < 8 || sel.includes(c.category)).map(c => {
+                const on = sel.includes(c.category);
+                return (
+                  <button type="button" key={c.category} aria-pressed={on}
+                    onClick={() => toggle(c.category)}
+                    className={cx('flex min-h-9 items-center gap-2 rounded-ctl border px-2.5 py-1 text-[13px] transition-colors [overflow-wrap:anywhere] hover:border-[var(--accent)]',
+                      on ? 'border-[var(--border)] bg-[var(--soft)] font-medium' : 'border-transparent text-[var(--muted)]')}>
+                    <span className="h-2.5 w-2.5 shrink-0 rounded-full border" style={{
+                      backgroundColor: on ? colorOf(c.category) : 'transparent', borderColor: on ? colorOf(c.category) : 'var(--quiet)',
+                    }} />
+                    {c.category}
+                  </button>
+                );
+              })}
+              {categories.length > 8 && <button className="text-link px-2 text-[13px]" aria-expanded={expanded}
+                onClick={() => setExpanded(!expanded)}>{expanded ? 'Show fewer' : 'All categories'}</button>}
+            </div>
+          </Panel>
+
+          {movers.length > 0 && <Panel title="Biggest changes">
+            <p className="mb-2 text-[13px] text-[var(--muted)]">{formatMonth(months[lastIdx])} compared with the previous three months’ average</p>
+            <ul className="divide-y divide-[var(--rule)]">
+              {movers.map(m => <li key={m.category} className="flex flex-wrap items-baseline justify-between gap-2 py-4">
+                <div>
+                  <div className="font-medium [overflow-wrap:anywhere]">{m.category}</div>
+                  <div className="mt-1 text-xs text-[var(--muted)]">{eur(m.last)} vs {eur(m.trailAvg)}</div>
                 </div>
-                <div
-                  className={cx(
-                    'mt-1 text-[17px] font-semibold tabular-nums',
-                    m.delta > 0 ? 'text-neg-deep dark:text-neg' : 'text-pos-deep dark:text-pos',
-                  )}
-                >
+                <span className={cx('text-base font-semibold', m.delta > 0 ? 'text-neg-deep dark:text-neg' : 'text-pos-deep dark:text-pos')}>
                   {m.delta > 0 ? '+' : '−'}{eur(Math.abs(m.delta))}
-                </div>
-                <div className="mt-0.5 text-[10.5px] text-ink-l3 dark:text-ink-3">
-                  {eur(m.last)} vs {eur(m.trailAvg)} 3-mo avg
-                </div>
-              </div>
-            ))}
-          </div>
+                </span>
+              </li>)}
+            </ul>
+          </Panel>}
         </div>
-      )}
 
-      <div className="mb-4 empty:hidden">
         <InsightStrip state={insightsQ} groups={['trend']} label={INSIGHT_SECTIONS.trend} />
-      </div>
-
-      <Panel title="Spending by category over time">
-        <div className="mb-3 flex flex-wrap gap-1.5">
-          {categories.slice(0, 12).map((c) => {
-            const on = sel.includes(c.category);
-            return (
-              <button
-                key={c.category}
-                onClick={() => toggle(c.category)}
-                className={cx('badge transition-colors', on ? 'text-white' : 'bg-surface-l3 text-ink-l2 dark:bg-surface-2 dark:text-ink-2')}
-                style={on ? { backgroundColor: colorOf(c.category) } : undefined}
-              >
-                {c.category}
-              </button>
-            );
-          })}
-        </div>
-        {sel.length === 0 ? (
-          <EmptyState title="Pick a category above" />
-        ) : (
-          <ResponsiveContainer width="100%" height={300}>
-            <LineChart data={lineData} margin={{ top: 8, right: 8, left: 8, bottom: 0 }}>
-              <CartesianGrid {...REPORT_GRID} />
-              <XAxis dataKey="month" tickFormatter={formatMonth} {...REPORT_AXIS} />
-              <YAxis tickFormatter={eur} width={72} {...REPORT_AXIS} />
-              <Tooltip {...MONTHLY_EUR_TOOLTIP} />
-              <Legend wrapperStyle={{ fontSize: 12 }} />
-              {sel.map((cat) => (
-                <Line key={cat} dataKey={cat} name={cat} stroke={colorOf(cat)} dot={false} strokeWidth={2} />
-              ))}
-            </LineChart>
-          </ResponsiveContainer>
-        )}
-      </Panel>
-
-      <div className="mt-4">
         <Panel title="All categories">
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[620px]">
+          <div className="record-list">
+            <table className="w-full">
               <thead>
                 <tr>
                   <th className="th">Category</th>
                   <th className="th text-right">Total</th>
-                  <th className="th text-right">Avg / mo</th>
-                  <th className="th text-right">Last mo</th>
+                  <th className="th text-right">Monthly avg.</th>
+                  <th className="th text-right">Last month</th>
                   <th className="th text-center">Trend</th>
                   <th className="th">Monthly</th>
                 </tr>
@@ -184,18 +169,18 @@ export default function Trends() {
                 {categories.map((c) => (
                   <tr key={c.category} className="border-b border-hairline-light last:border-0 dark:border-hairline">
                     <td className="td font-medium">{c.category}</td>
-                    <td className="td text-right tabular-nums">{eur(c.total)}</td>
-                    <td className="td text-right tabular-nums text-ink-l2 dark:text-ink-2">{eur(c.avg)}</td>
-                    <td className="td text-right tabular-nums">{eur(c.last)}</td>
-                    <td className="td text-center"><TrendArrow trend={c.trend} /></td>
-                    <td className="td"><Sparkline values={c.monthly} color={colorOf(c.category)} /></td>
+                    <td data-label="Total" className="td text-right tabular-nums">{eur(c.total)}</td>
+                    <td data-label="Monthly avg." className="td text-right tabular-nums text-ink-l2 dark:text-ink-2">{eur(c.avg)}</td>
+                    <td data-label="Last month" className="td text-right tabular-nums">{eur(c.last)}</td>
+                    <td data-label="Trend" className="td text-center"><TrendArrow trend={c.trend} /></td>
+                    <td data-label="Monthly" className="td"><div className="inline-block"><Sparkline values={c.monthly} color={colorOf(c.category)} /></div></td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
         </Panel>
-      </div>
+      </div>}
     </div>
   );
 }
@@ -204,11 +189,11 @@ function RunwayPanel({ r }: { r: Runway }) {
   const already = r.currentNetLiquid >= 0;
   const reaches = !already && r.monthsToZero !== null && r.monthsToZero > 0 && r.targetMonth;
   return (
-    <Panel title="Projected net liquid balance">
+    <Panel title="Projected net liquid balance" actions={<span className="text-[var(--muted)]">Current <strong className="text-[var(--ink)]">{eur(r.currentNetLiquid)}</strong></span>}>
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div>
           {already ? (
-            <p className="text-lg font-semibold text-pos-deep dark:text-pos">The net liquid balance is already at or above €0.</p>
+            <p className="text-lg font-semibold text-pos-deep dark:text-pos">Your net liquid balance is positive or zero.</p>
           ) : reaches ? (
             <>
               <div className="microlabel">Estimated month the balance reaches €0 with fixed costs only</div>
@@ -224,27 +209,27 @@ function RunwayPanel({ r }: { r: Runway }) {
             </p>
           )}
           <ul className="mt-4 space-y-1.5 text-sm">
-            <li className="flex justify-between">
+            <li className="flex justify-between gap-3">
               <span className="text-ink-l2 dark:text-ink-2">Salary (median)</span>
               <span className="tabular-nums text-pos-deep dark:text-pos">{eur(r.salary)}</span>
             </li>
-            <li className="flex justify-between">
-              <span className="text-ink-l2 dark:text-ink-2">− Fixed costs / mo</span>
+            <li className="flex justify-between gap-3">
+              <span className="text-ink-l2 dark:text-ink-2">Fixed costs per month</span>
               <span className="tabular-nums text-neg-deep dark:text-neg">−{eur(r.fixedCosts)}</span>
             </li>
-            <li className="flex justify-between">
-              <span className="text-ink-l2 dark:text-ink-2">− Assumed remittances</span>
+            <li className="flex justify-between gap-3">
+              <span className="text-ink-l2 dark:text-ink-2">Assumed remittances</span>
               <span className="tabular-nums text-neg-deep dark:text-neg">−{eur(r.indiaAssumed)}</span>
             </li>
-            <li className="flex justify-between border-t border-hairline-light pt-1.5 dark:border-hairline">
-              <span className="font-medium text-ink-l2 dark:text-ink-2">Monthly surplus after fixed costs</span>
+            <li className="flex justify-between gap-3 border-t border-hairline-light pt-1.5 dark:border-hairline">
+              <span className="font-medium text-ink-l2 dark:text-ink-2">Monthly balance after fixed costs</span>
               <span className={cx('font-semibold tabular-nums', r.payoffNet >= 0 ? 'text-pos-deep dark:text-pos' : 'text-neg-deep dark:text-neg')}>
                 {eur(r.payoffNet)}
               </span>
             </li>
           </ul>
           <div className="mt-3 rounded-lg border border-hairline-light bg-surface-l3/40 p-2.5 text-xs dark:border-hairline dark:bg-surface-2/40">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-3">
               <span className="text-ink-l2 dark:text-ink-2">Including {eur(r.discretionary)}/mo in variable spending</span>
               <span className={cx('font-semibold tabular-nums', r.realisticNet >= 0 ? 'text-pos-deep dark:text-pos' : 'text-neg-deep dark:text-neg')}>
                 {r.realisticNet >= 0 ? '' : '−'}{eur(Math.abs(r.realisticNet))}/mo
@@ -276,22 +261,22 @@ function RunwayPanel({ r }: { r: Runway }) {
         </div>
         <div className="lg:col-span-2">
           {r.projection.length > 1 ? (
-            <ResponsiveContainer width="100%" height={220}>
-              <AreaChart data={r.projection} margin={{ top: 8, right: 8, left: 8, bottom: 0 }}>
+            <ResponsiveContainer width="100%" height={304}>
+              <AreaChart accessibilityLayer data={r.projection} margin={{ top: 8, right: 8, left: 8, bottom: 0 }}>
                 <defs>
                   <linearGradient id="rw" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#C9A96D" stopOpacity={0.3} />
-                    <stop offset="95%" stopColor="#C9A96D" stopOpacity={0} />
+                    <stop offset="5%" stopColor={CHART.brass} stopOpacity={0.3} />
+                    <stop offset="95%" stopColor={CHART.brass} stopOpacity={0} />
                   </linearGradient>
                 </defs>
                 <CartesianGrid {...REPORT_GRID} />
                 <XAxis dataKey="month" tickFormatter={formatMonth} {...REPORT_AXIS} />
-                <YAxis tickFormatter={eur} width={72} {...REPORT_AXIS} />
+                <YAxis tickFormatter={eur} width={82} {...REPORT_AXIS} />
                 <Tooltip {...MONTHLY_EUR_TOOLTIP} />
-                <Legend wrapperStyle={{ fontSize: 11 }} />
-                <ReferenceLine y={0} stroke="#5BC98A" strokeDasharray="4 4" />
-                <Area dataKey="best" name="Best case (fixed costs only)" stroke="#C9A96D" strokeWidth={2} fill="url(#rw)" />
-                <Area dataKey="real" name="Realistic (with spending)" stroke="#E0725C" strokeWidth={2} strokeDasharray="5 3" fill="none" />
+                <Legend wrapperStyle={{ fontSize: 12 }} />
+                <ReferenceLine y={0} stroke={CHART.pos} strokeDasharray="4 4" />
+                <Area dataKey="best" name="Fixed costs only" stroke={CHART.brass} isAnimationActive={false} strokeWidth={2} fill="url(#rw)" />
+                <Area dataKey="real" name="With typical spending" stroke={CHART.neg} isAnimationActive={false} strokeWidth={2} strokeDasharray="5 3" fill="none" />
               </AreaChart>
             </ResponsiveContainer>
           ) : (
@@ -302,22 +287,22 @@ function RunwayPanel({ r }: { r: Runway }) {
 
       <div className="mt-5 border-t border-hairline-light pt-4 dark:border-hairline">
         <div className="mb-2.5 flex flex-wrap items-baseline justify-between gap-2">
-          <span className="microlabel">Full debt payoff — cards + loans</span>
+          <span className="microlabel">Card and loan payoff</span>
           {r.fullyDebtFreeMonth && (
             <span className="text-sm text-ink-l2 dark:text-ink-2">
-              Everything gone by{' '}
+              Estimated payoff{' '}
               <span className="font-bold text-ink-l1 dark:text-ink-1">{formatMonth(r.fullyDebtFreeMonth)}</span>
               {r.monthsToDebtFree != null && <span className="text-ink-l3 dark:text-ink-3"> · ≈{r.monthsToDebtFree} mo</span>}
             </span>
           )}
         </div>
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[440px] text-sm">
+        <div className="record-list">
+          <table className="w-full text-sm">
             <tbody>
               <tr className="border-b border-hairline-light dark:border-hairline">
                 <td className="py-1.5 pr-3">Credit cards</td>
-                <td className="py-1.5 pr-3 text-right tabular-nums text-neg-deep dark:text-neg">{eur(r.cardDebt)}</td>
-                <td className="py-1.5 text-right text-ink-l2 dark:text-ink-2">
+                <td data-label="Owed" className="py-1.5 pr-3 text-right tabular-nums text-neg-deep dark:text-neg">{eur(r.cardDebt)}</td>
+                <td data-label="Est. payoff" className="py-1.5 text-right text-ink-l2 dark:text-ink-2">
                   {r.cardClearMonth ? <>clears {formatMonth(r.cardClearMonth)} <span className="text-ink-l3 dark:text-ink-3">· from surplus</span></> : '—'}
                 </td>
               </tr>
@@ -326,17 +311,17 @@ function RunwayPanel({ r }: { r: Runway }) {
                   <td className="py-1.5 pr-3">
                     {l.label} <span className="text-ink-l3 dark:text-ink-3">· {eur(l.monthly)}/mo · {l.via}</span>
                   </td>
-                  <td className="py-1.5 pr-3 text-right tabular-nums text-neg-deep dark:text-neg">{eur(l.outstanding)}</td>
-                  <td className="py-1.5 text-right text-ink-l2 dark:text-ink-2">
-                    done {formatMonth(l.payoffMonth)} <span className="text-ink-l3 dark:text-ink-3">· {l.monthsLeft} left</span>
+                  <td data-label="Owed" className="py-1.5 pr-3 text-right tabular-nums text-neg-deep dark:text-neg">{eur(l.outstanding)}</td>
+                  <td data-label="Est. payoff" className="py-1.5 text-right text-ink-l2 dark:text-ink-2">
+                    {formatMonth(l.payoffMonth)} <span className="text-ink-l3 dark:text-ink-3">· {l.monthsLeft} left</span>
                   </td>
                 </tr>
               ))}
               <tr>
                 <td className="py-1.5 pr-3 font-semibold text-ink-l1 dark:text-ink-1">Total debt today</td>
-                <td className="py-1.5 pr-3 text-right font-semibold tabular-nums text-neg-deep dark:text-neg">{eur(r.totalDebtToday)}</td>
-                <td className="py-1.5 text-right font-medium text-ink-l1 dark:text-ink-1">
-                  {r.fullyDebtFreeMonth ? <>gone {formatMonth(r.fullyDebtFreeMonth)}</> : '—'}
+                <td data-label="Owed" className="py-1.5 pr-3 text-right font-semibold tabular-nums text-neg-deep dark:text-neg">{eur(r.totalDebtToday)}</td>
+                <td data-label="Est. payoff" className="py-1.5 text-right font-medium text-ink-l1 dark:text-ink-1">
+                  {r.fullyDebtFreeMonth ? <>{formatMonth(r.fullyDebtFreeMonth)}</> : '—'}
                 </td>
               </tr>
             </tbody>
@@ -349,9 +334,9 @@ function RunwayPanel({ r }: { r: Runway }) {
       </div>
 
       <p className="mt-4 text-xs text-ink-l3 dark:text-ink-3">
-        <span className="text-ink-l2 dark:text-ink-2">Best case</span> (gold) subtracts fixed bills and
+        <span className="text-ink-l2 dark:text-ink-2">Fixed costs only</span> (gold) subtracts fixed bills and
         assumed remittances of {eur(r.indiaAssumed)}/mo from median salary.{' '}
-        <span className="text-ink-l2 dark:text-ink-2">Realistic</span> (dashed) includes typical variable spending
+        <span className="text-ink-l2 dark:text-ink-2">Typical spending</span> (dashed) includes typical variable spending
         of {eur(r.discretionary)}/mo.
       </p>
     </Panel>

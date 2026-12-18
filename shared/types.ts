@@ -58,6 +58,10 @@ export interface Transaction {
   is_seed: SqlBool;
   /** Optional purpose-based grouping: which trip this transaction belongs to. */
   trip_id?: number | null;
+  /** Signed share in the account currency. Null assigns the whole posting. */
+  trip_amount?: number | null;
+  /** Multiple trip allocations on one original posting. */
+  trip_splits?: { trip_id: number; amount: number }[];
   /** Exclusive previous close, when a source establishes cycle membership but not posting date. */
   statement_cycle_start?: string | null;
 }
@@ -74,6 +78,7 @@ export interface CardAuthorization {
   notes: string | null;
   status: 'pending' | 'posted' | 'released';
   posted_transaction_id: number | null;
+  trip_id?: number | null;
 }
 
 export interface TripRecord {

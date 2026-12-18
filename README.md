@@ -30,7 +30,9 @@ a trusted machine and avoid exposing either port through a proxy or tunnel.
 - Purchases count as expenses. Refunds reduce spending. Transfers and card
   repayments move balances. Interest and fees count separately.
 - A transaction can belong to a trip even when you paid before departure.
-  Open a trip to review assignments, or follow its link to the filtered ledger.
+  [Trips](http://127.0.0.1:4000/trips) shows your net euro cost and daily cost
+  by start year. Open a row for the original amounts. For INR accounts, add
+  the [local ECB rate history](docs/settings.md#trip-costs).
 - Card holds reserve available funds. Linking a hold to its posted charge
   prevents the forecast from counting the purchase twice.
 - The [monthly history](http://127.0.0.1:4000/forecast/history) shows opening

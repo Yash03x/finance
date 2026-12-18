@@ -1,10 +1,14 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useDeferredValue, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api, useApi } from '../api/client';
+import { ledgerRows } from '../../shared/ledgerView';
+import { TrashPanel } from '../components/TrashPanel';
+import { formatMonth, cx } from '../lib/format';
+import { useToast } from '../lib/toast';
 import type { Account, Transaction } from '../../shared/types';
-import { Panel, PageHeader, Field, Spinner, ErrorNote, EmptyState } from '../components/ui';
-import { IconSwap } from '../components/icons';
-import { groupLegs, type Filters } from './transactions/shared';
+import { PageHeader, Field, Spinner, ErrorNote, EmptyState } from '../components/ui';
+import { IconSwap, IconSearch, IconImport, IconFilter } from '../components/icons';
+import { groupLegs } from './transactions/shared';
 import { QuickAdd } from './transactions/QuickAdd';
 import { LedgerTable } from './transactions/LedgerTable';
 import { TransferModal, EditModal } from './transactions/modals';
@@ -30,52 +34,56 @@ export default function Transactions() {
     return m;
   }, [accounts]);
 
-  // ---- Filters (seeded from the URL so dashboard/trends drill-downs land here) ----
-  const [searchParams, setSearchParams] = useSearchParams();
-  const trip = searchParams.get('trip');
-  const month = searchParams.get('month') ?? undefined;
-  const [filters, setFilters] = useState<Filters>(() => ({
-    category: searchParams.get('category') || undefined,
-    account_id: searchParams.get('account_id') || undefined,
-  }));
-  // Debounced text search: keep an immediate input value, push to filters after a delay.
-  const [qInput, setQInput] = useState('');
-  useEffect(() => {
-    const id = setTimeout(() => {
-      setFilters((f) => (f.q === (qInput || undefined) ? f : { ...f, q: qInput || undefined }));
-    }, 250);
-    return () => clearTimeout(id);
-  }, [qInput]);
+  const toast = useToast();
+  const [params, setParams] = useSearchParams();
+  const [search, setSearch] = useState('');
+  const q = useDeferredValue(search);
+  const [min, setMin] = useState('');
+  const [max, setMax] = useState('');
+  const account_id = params.get('account_id') ?? '';
+  const category = params.get('category') ?? '';
+  const month = params.get('month') ?? '';
+  const from = params.get('from') ?? '';
+  const to = params.get('to') ?? '';
+  const type = params.get('type') ?? '';
+  const trip = params.get('trip') ?? '';
+  const tripId = trip ? Number(trip) : undefined;
+  const deleted = params.get('view') === 'deleted';
+  const uncategorized = category === 'Uncategorized';
+  const count = [from, to, type, trip, min, max].filter(Boolean).length;
+  const [more, setMore] = useState(count > 0);
+  const hasFilters = !!(account_id || month || category || search || count);
 
-  const { account_id, type, category, from, to, q, min, max } = filters;
-  const txnsQ = useApi(
-    () =>
-      api.transactions.list({
-        account_id: account_id ? Number(account_id) : undefined,
-        type: type || undefined,
-        category: category || undefined,
-        from: from || undefined,
-        to: to || undefined,
-        q: q || undefined,
-        month: month || undefined,
-      }),
-    [account_id, type, category, from, to, q, month],
-  );
+  function filter(changes: Record<string, string>) {
+    const next = new URLSearchParams(params);
+    for (const [k, v] of Object.entries(changes)) {
+      if (v) next.set(k, v);
+      else next.delete(k);
+    }
+    setParams(next, { replace: true });
+  }
+  function clearFilters() {
+    setParams({}, { replace: true });
+    setSearch('');
+    setMin('');
+    setMax('');
+    setMore(false);
+  }
 
+  // One book-scoped read. Search text stays in memory and filtering does not
+  // hide the opposite transfer leg from the editor or alter the selected book.
+  const txnsQ = useApi(() => api.transactions.list());
   const rows = txnsQ.data ?? [];
-  // Min/max |amount| are applied client-side on the already-fetched rowset.
-  const visibleRows = useMemo(() => {
-    const lo = min ? Number(min) : NaN;
-    const hi = max ? Number(max) : NaN;
-    if (!trip && !Number.isFinite(lo) && !Number.isFinite(hi)) return rows;
-    return rows.filter((t) => {
-      if (trip && t.trip_id !== Number(trip)) return false;
-      const a = Math.abs(t.amount);
-      if (Number.isFinite(lo) && a < lo) return false;
-      if (Number.isFinite(hi) && a > hi) return false;
-      return true;
-    });
-  }, [rows, min, max, trip]);
+  const months = useMemo(() => [...new Set(rows.map(r => r.date.slice(0, 7)))].sort().reverse(), [rows]);
+  const categoryOptions = useMemo(() => {
+    const names = new Set(categories.map(c => c.name));
+    for (const row of rows) if (row.category) names.add(row.category);
+    names.delete('Uncategorized');
+    return [...names].sort((a, b) => a.localeCompare(b));
+  }, [categories, rows]);
+  const visibleRows = useMemo(() => ledgerRows(rows,
+    { account_id, category, month, from, to, type, tripId, min, max, q }),
+    [rows, account_id, category, month, from, to, type, tripId, min, max, q]);
   const legsByGroup = useMemo(() => groupLegs(rows), [rows]);
 
   const refetchAll = () => {
@@ -84,17 +92,14 @@ export default function Transactions() {
     tripsQ.refetch();
   };
   const setTrip = async (txnId: number, tripId: number | null) => {
-    await api.transactions.setTrip(txnId, tripId);
-    refetchAll();
+    try {
+      await api.transactions.setTrip(txnId, tripId);
+      refetchAll();
+      toast(tripId ? 'Trip assigned' : 'Trip removed');
+    } catch (error) {
+      toast(error instanceof Error ? error.message : String(error));
+    }
   };
-
-  function clearFilters() {
-    setSearchParams({}, { replace: true });
-    setFilters({});
-    setQInput('');
-  }
-
-  const hasFilters = !!month || !!trip || !!account_id || !!type || !!category || !!from || !!to || !!q || !!min || !!max;
 
   // ---- Modal state ----------------------------------------------------------
   const [transferOpen, setTransferOpen] = useState(false);
@@ -102,158 +107,106 @@ export default function Transactions() {
   const [importOpen, setImportOpen] = useState(false);
   const [editTxn, setEditTxn] = useState<Transaction | null>(null);
 
+  const loadError = txnsQ.error || accountsQ.error || categoriesQ.error || tripsQ.error;
+
   return (
-    <div className="space-y-5">
-      <PageHeader
-        title="Transactions"
-        subtitle="Your full ledger — filter, sort, transfer, and import."
-        actions={
-          <div className="flex items-center gap-2">
-            <button className="btn-outline" onClick={() => setImportOpen(true)}>
-              Import CSV
-            </button>
-            <button className="btn-outline" onClick={() => setMatchOpen(true)}>
-              Match transfers
-            </button>
-            <button className="btn-primary" onClick={() => setTransferOpen(true)}>
-              <IconSwap className="h-4 w-4" />
-              New Transfer
-            </button>
-          </div>
-        }
-      />
+    <div>
+      <PageHeader title="Transactions" actions={<>
+        <button className="btn-outline" onClick={() => setImportOpen(true)} disabled={!accounts.length}>
+          <IconImport className="h-4 w-4" />Import CSV
+        </button>
+        <QuickAdd accounts={accounts} categories={categories} onAdded={() => {
+          if (deleted) clearFilters();
+          refetchAll();
+        }} />
+      </>} />
 
-      {/* Quick add ------------------------------------------------------------ */}
-      <QuickAdd accounts={accounts} categories={categories} onAdded={refetchAll} />
-
-      {/* Filter bar ----------------------------------------------------------- */}
-      <Panel
-        title={['Filters', month, trip && (trips.find(t => t.id === Number(trip))?.name ?? 'Trip')].filter(Boolean).join(' · ')}
-        actions={
-          hasFilters ? (
-            <button className="btn-ghost" onClick={clearFilters}>
-              Clear
-            </button>
-          ) : undefined
-        }
-      >
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-          <Field label="Account">
-            <select
-              className="input"
-              value={account_id ?? ''}
-              onChange={(e) => setFilters((f) => ({ ...f, account_id: e.target.value || undefined }))}
-            >
-              <option value="">All accounts</option>
-              {accounts.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field label="Type">
-            <select
-              className="input"
-              value={type ?? ''}
-              onChange={(e) => setFilters((f) => ({ ...f, type: e.target.value || undefined }))}
-            >
-              <option value="">All types</option>
-              <option value="income">Income</option>
-              <option value="expense">Expense</option>
-              <option value="transfer">Transfer</option>
-            </select>
-          </Field>
-          <Field label="Category">
-            <select
-              className="input"
-              value={category ?? ''}
-              onChange={(e) => setFilters((f) => ({ ...f, category: e.target.value || undefined }))}
-            >
-              <option value="">All categories</option>
-              {categories.map((c) => (
-                <option key={c.id} value={c.name}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field label="From">
-            <input
-              type="date"
-              className="input"
-              value={from ?? ''}
-              onChange={(e) => setFilters((f) => ({ ...f, from: e.target.value || undefined }))}
-            />
-          </Field>
-          <Field label="To">
-            <input
-              type="date"
-              className="input"
-              value={to ?? ''}
-              onChange={(e) => setFilters((f) => ({ ...f, to: e.target.value || undefined }))}
-            />
-          </Field>
-          <Field label="Search">
-            <input
-              type="search"
-              className="input"
-              placeholder="Description, counterparty…"
-              value={qInput}
-              onChange={(e) => setQInput(e.target.value)}
-            />
-          </Field>
-          <Field label="Min amount (€)" hint="by size, ignoring sign">
-            <input
-              type="number"
-              step="0.01"
-              min="0"
-              inputMode="decimal"
-              className="input tabular-nums"
-              placeholder="0,00"
-              value={min ?? ''}
-              onChange={(e) => setFilters((f) => ({ ...f, min: e.target.value || undefined }))}
-            />
-          </Field>
-          <Field label="Max amount (€)" hint="by size, ignoring sign">
-            <input
-              type="number"
-              step="0.01"
-              min="0"
-              inputMode="decimal"
-              className="input tabular-nums"
-              placeholder="0,00"
-              value={max ?? ''}
-              onChange={(e) => setFilters((f) => ({ ...f, max: e.target.value || undefined }))}
-            />
-          </Field>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-hairline-light dark:border-hairline">
+        <div className="flex gap-4 sm:gap-6" role="group" aria-label="Ledger views">
+          <button className="tab-link" aria-pressed={!deleted && !uncategorized}
+            onClick={() => filter({ view: '', category: uncategorized ? '' : category })}>All entries</button>
+          <button className="tab-link" aria-pressed={!deleted && uncategorized}
+            onClick={() => filter({ view: '', category: 'Uncategorized', type: type === 'transfer' ? '' : type })}>Uncategorized</button>
+          <button className="tab-link" aria-pressed={deleted} onClick={() => filter({ view: 'deleted' })}>Deleted</button>
         </div>
-      </Panel>
+        {!deleted && <div className="flex flex-wrap items-center">
+          <button className="btn-ghost px-2 text-[13px]" onClick={() => setMatchOpen(true)}>
+            <IconSwap className="h-4 w-4" />Match transfers
+          </button>
+          <button className="btn-ghost px-2 text-[13px]" onClick={() => setTransferOpen(true)}>New transfer</button>
+        </div>}
+      </div>
 
-      {/* Ledger --------------------------------------------------------------- */}
-      <Panel title={`Ledger${visibleRows.length ? ` · ${visibleRows.length}` : ''}`}>
-        {txnsQ.loading ? (
-          <Spinner />
-        ) : txnsQ.error ? (
-          <ErrorNote error={txnsQ.error} />
+      {deleted ? <div className="mt-4"><TrashPanel onRestore={refetchAll} allowPurge={false} /></div> : <>
+        <div className="my-4 grid grid-cols-2 items-center gap-2 sm:grid-cols-4 lg:gap-3 xl:grid-cols-[minmax(12rem,2fr)_1fr_1fr_0.85fr_auto]">
+          <div className="relative col-span-2 sm:col-span-4 xl:col-span-1">
+            <IconSearch className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-l2 dark:text-ink-2" />
+            <input type="search" aria-label="Search transactions" className="input pl-9" placeholder="Search transactions…" autoComplete="off"
+              value={search} onChange={e => setSearch(e.target.value)} />
+          </div>
+          <select className="input" aria-label="Account" value={account_id} onChange={e => filter({ account_id: e.target.value })}>
+            <option value="">All accounts</option>
+            {accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+          </select>
+          <select className="input" aria-label="Category" value={category} onChange={e => filter({ category: e.target.value })}>
+            <option value="">All categories</option>
+            <option value="Uncategorized">Uncategorized</option>
+            {categoryOptions.map(c => <option key={c} value={c}>{c}</option>)}
+          </select>
+          <select className="input" aria-label="Month" value={month} onChange={e => filter({ month: e.target.value, from: '', to: '' })}>
+            <option value="">All months</option>
+            {month && !months.includes(month) && <option value={month}>{formatMonth(month)}</option>}
+            {months.map(m => <option key={m} value={m}>{formatMonth(m)}</option>)}
+          </select>
+          <button className={cx('btn-outline', (count > 0 || more) && 'bg-brass-dim')} aria-expanded={more}
+            aria-controls="extra-filters" onClick={() => setMore(!more)}>
+            <IconFilter className="h-4 w-4" />Filters{count > 0 && ' (' + count + ')'}
+          </button>
+        </div>
+        <div id="extra-filters" hidden={!more}>
+          <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-3 2xl:grid-cols-6">
+            <Field label="Type">
+              <select className="input" value={type} onChange={e => filter({ type: e.target.value })}>
+                <option value="">All types</option>
+                <option value="income">Income</option><option value="expense">Expense</option>
+                <option value="transfer">Transfer</option>
+              </select>
+            </Field>
+            <Field label="Trip">
+              <select className="input" value={trip} onChange={e => filter({ trip: e.target.value })}>
+                <option value="">All trips</option>
+                {trips.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+              </select>
+            </Field>
+            <Field label="From"><input type="date" className="input" value={from}
+              onChange={e => filter({ from: e.target.value, month: '' })} /></Field>
+            <Field label="To"><input type="date" className="input" value={to}
+              onChange={e => filter({ to: e.target.value, month: '' })} /></Field>
+            <Field label="Min size (€)"><input type="number" step="0.01" min="0" inputMode="decimal" className="input"
+              placeholder="0,00" value={min} onChange={e => setMin(e.target.value)} /></Field>
+            <Field label="Max size (€)"><input type="number" step="0.01" min="0" inputMode="decimal" className="input"
+              placeholder="No limit" value={max} onChange={e => setMax(e.target.value)} /></Field>
+          </div>
+        </div>
+
+        {hasFilters && <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px]">
+          <span role="status">{visibleRows.length} {visibleRows.length === 1 ? 'entry' : 'entries'}</span>
+          {trip && <span>{trips.find(t => t.id === tripId)?.name ?? 'Trip'} · Trip shares</span>}
+          {type && <span className="capitalize">{type}</span>}
+          {(min || max) && <span>Amounts by size, ignoring sign</span>}
+          <button className="text-link ml-auto py-1" onClick={clearFilters}>Clear filters</button>
+        </div>}
+        {loadError ? <ErrorNote error={loadError} /> : (!txnsQ.data && txnsQ.loading) || !accountsQ.data || !categoriesQ.data || !tripsQ.data ? (
+          <Spinner label="Loading transactions…" />
         ) : visibleRows.length === 0 ? (
-          <EmptyState
-            title="No transactions match"
-            hint={hasFilters ? 'Try clearing the filters.' : 'Add one with Quick add above.'}
-          />
+          <EmptyState title={hasFilters ? 'No matching transactions' : 'No transactions yet'}
+            hint={hasFilters ? 'Try removing a filter or changing the search.' : 'Add a transaction or import a CSV file.'} />
         ) : (
-          <LedgerTable
-            rows={visibleRows}
-            accountMap={accountMap}
-            legsByGroup={legsByGroup}
-            trips={trips}
-            categories={categories}
-            onSetTrip={setTrip}
-            onEdit={(t) => setEditTxn(t)}
-            onDeleted={refetchAll}
-          />
+          <LedgerTable rows={visibleRows} tripId={tripId} accountMap={accountMap} legsByGroup={legsByGroup}
+            trips={trips} categories={categories} onSetTrip={setTrip} onEdit={setEditTxn} onDeleted={refetchAll}
+            filterKey={JSON.stringify([params.toString(), min, max, q])} />
         )}
-      </Panel>
+      </>}
 
       {/* Modals --------------------------------------------------------------- */}
       {transferOpen && (
@@ -295,6 +248,7 @@ export default function Transactions() {
           onClose={() => setImportOpen(false)}
           onImported={() => {
             setImportOpen(false);
+            if (deleted) clearFilters();
             refetchAll();
           }}
         />

@@ -3,7 +3,7 @@ import type { Transaction } from '../../../shared/types';
 import { topExpenses, topMerchants } from '../../../shared/analysis';
 import {
   accountBalances, allMonths, lastMonths, monthKey, monthlySeries, monthlySummary,
-  netLiquidPosition, owedOnCards, round2, spendingByCategory, sum, totalInterestAndFees,
+  netLiquidPosition, owedOnCards, round2, netExpensesByCategory, sum, totalInterestAndFees,
 } from '../../../shared/calc';
 import { monthlyHistory } from '../../../shared/monthlyHistory';
 import { getTransactions, lastCompleteMonth } from '../core';
@@ -102,7 +102,7 @@ export function getDashboard(db: Db, requestedMonth?: string) {
     prev_month: { month: prevM, ...monthlySummary(txns, prevM) },
     prev_year: { month: prevY, ...monthlySummary(txns, prevY) },
     series,
-    spending_by_category: spendingByCategory(txns, anchorMonth),
+    spending_by_category: netExpensesByCategory(txns, anchorMonth),
     top_expenses: topExpenses(txns, anchorMonth, 8),
     top_merchants: topMerchants(txns, anchorMonth, 8),
     recent,

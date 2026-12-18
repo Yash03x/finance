@@ -14,6 +14,7 @@ import {
   goalDerived,
   lastMonths,
   averageMonthly,
+  tripAmount,
 } from './calc';
 
 // ---- fixtures --------------------------------------------------------------
@@ -60,6 +61,17 @@ const EXTERNAL = acct({ id: 6, type: 'external', opening_balance: 0, liquid: 0 }
 const ACCOUNTS = [DB_CURRENT, DB_CARD, SECOND_CARD, FIRST_WALLET, SECOND_WALLET, EXTERNAL];
 
 // ---- account balance -------------------------------------------------------
+
+it('counts only the chosen trip share while the account sees one full posting', () => {
+  const charge = tx({ amount: -48.23, trip_splits: [{ trip_id: 1, amount: -15 }, { trip_id: 2, amount: -8.50 }] });
+  const credit = tx({ amount: 40, trip_id: 1, trip_amount: 12.30 });
+  expect(tripAmount(charge, 1)).toBe(-15);
+  expect(tripAmount(charge, 2)).toBe(-8.50);
+  expect(tripAmount(charge, 3)).toBe(0);
+  expect(tripAmount(credit, 1)).toBe(12.30);
+  expect(tripAmount(credit, 2)).toBe(0);
+  expect(accountBalance(acct({ id: 1, type: 'current', opening_balance: 0 }), [charge, credit])).toBe(-8.23);
+});
 
 describe('account balance (rule 2)', () => {
   it('= opening_balance + sum of signed amounts', () => {

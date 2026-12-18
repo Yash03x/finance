@@ -15,6 +15,7 @@ import express, { type Request, type Response, type NextFunction } from 'express
 import { snapshots } from './snapshots';
 import { openDatabase } from './db';
 import { migrate } from './migrations';
+import { tripSettingsLoader } from './tripRates';
 import { seedIfEmpty } from './seed';
 import * as store from './store';
 import { HttpError } from './store';
@@ -199,13 +200,22 @@ async function main() {
   api.delete('/holdings/:id', h((req) => { store.deleteHolding(db, Number(req.params.id)); return { ok: true }; }));
   // Persisted, purpose-based trip budgets (assigned transactions, incl. pre-bookings).
   api.get('/trips', h(() => store.getTripBudgets(db)));
+  const tripSettings = tripSettingsLoader(path.dirname(DB_PATH));
+  api.get('/trips/report', h(() => store.getTripReport(db, tripSettings())));
   api.get('/trips/suggestions', h(() => store.getTrips(db)));
   api.get('/trips/:id/suggested', h((req) => store.getSuggestedTripTransactions(db, Number(req.params.id))));
   api.post('/trips', h((req) => store.createTrip(db, req.body)));
   api.put('/trips/:id', h((req) => store.updateTrip(db, Number(req.params.id), req.body)));
   api.delete('/trips/:id', h((req) => { store.deleteTrip(db, Number(req.params.id)); return { ok: true }; }));
   api.post('/trips/:id/assign', h((req) => { store.assignTransactionsToTrip(db, Number(req.params.id), req.body?.transaction_ids ?? []); return { ok: true }; }));
-  api.put('/transactions/:id/trip', h((req) => { store.setTransactionTrip(db, Number(req.params.id), req.body?.trip_id ?? null); return { ok: true }; }));
+  api.delete('/trips/:id/transactions/:txn', h((req) => {
+    store.removeTripAssignment(db, Number(req.params.id), Number(req.params.txn));
+    return { ok: true };
+  }));
+  api.put('/transactions/:id/trip', h((req) => {
+    store.setTransactionTrip(db, Number(req.params.id), req.body?.trip_id ?? null, req.body?.trip_amount);
+    return { ok: true };
+  }));
   api.get('/dashboard', h((req) => store.getDashboard(db, req.query.month as string | undefined)));
 
   // ---- CSV import ----

@@ -7,6 +7,7 @@ import { round2 } from '../../shared/calc';
 import { detectCashAdvances } from '../../shared/analysis';
 import { HttpError, nn, capIds, getTransactions } from './core';
 import { getAccounts } from './accounts';
+import { prepareTripAssignment } from './trips';
 
 // ---- Transactions ----------------------------------------------------------
 
@@ -111,8 +112,12 @@ export function restoreTransactions(db: Db, idsIn: number[]): void {
   });
 }
 
-export function getDeletedTransactions(db: Db): Transaction[] {
-  return db.prepare('SELECT * FROM transactions WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC, id DESC').all() as Transaction[];
+type DeletedTransaction = Transaction & { account_currency: string; account_name: string };
+
+export function getDeletedTransactions(db: Db): DeletedTransaction[] {
+  return db.prepare(`SELECT t.*, a.currency AS account_currency, a.name AS account_name
+    FROM transactions t JOIN accounts a ON t.account_id = a.id
+    WHERE t.deleted_at IS NOT NULL ORDER BY t.deleted_at DESC, t.id DESC`).all() as DeletedTransaction[];
 }
 
 /** Permanently remove trashed rows (all, or a specific set). */
@@ -141,14 +146,13 @@ export function bulkUpdateTransactions(
 ): { updated: number } {
   const ids = capIds(idsIn);
   let updated = 0;
+  const assign = set.trip_id !== undefined ? prepareTripAssignment(db) : null;
   db.transaction(() => {
     for (const id of ids) {
       if (set.category !== undefined) {
         updated += db.prepare('UPDATE transactions SET category = ? WHERE id = ? AND type != \'transfer\'').run(set.category, id).changes;
       }
-      if (set.trip_id !== undefined) {
-        db.prepare('UPDATE transactions SET trip_id = ? WHERE id = ?').run(set.trip_id, id);
-      }
+      if (assign) assign(id, set.trip_id ?? null);
       if (set.is_cash_advance !== undefined) {
         updated += db.prepare('UPDATE transactions SET is_cash_advance = ? WHERE id = ?').run(set.is_cash_advance ? 1 : 0, id).changes;
       }

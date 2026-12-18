@@ -45,12 +45,20 @@ export function project(plan: Plan, requested: number, nextRequested: number) {
   const required = positive(nextBills + reserve - remaining);
   const transfer = Math.min(required, maxFunding);
   const fundedOnCard = transfer + (transfer > 0 ? fee : 0);
-  const shortfall = Math.max(0, -beforePay, reserve - remaining, cardDebt - cardLimit, required - transfer);
+  // The same missing funds can affect several checkpoints. Show each gap,
+  // but do not add them together.
+  const gaps = {
+    beforePay: positive(-beforePay),
+    repayment: positive(reserve - remaining),
+    cardLimit: positive(cardDebt - cardLimit),
+    nextBills: positive(required - transfer),
+  };
+  const shortfall = Math.max(...Object.values(gaps));
   const secondCap = shortfall ? 0 : positive(nextCapacity - fundedOnCard);
   const nextSpend = Math.min(secondCap, positive(nextRequested));
   return {
     before, later, beforePay, firstCap, spend, debit: cardDebt + spend, remaining,
-    nextBills, transfer, fundedOnCard, shortfall, secondCap, nextSpend,
+    nextBills, transfer, fundedOnCard, shortfall, gaps, secondCap, nextSpend,
     nextDebit: fundedOnCard + nextSpend,
     endingRoom: remaining + transfer - nextBills + second.salary - fundedOnCard - nextSpend,
   };
@@ -184,4 +192,20 @@ export function paydayDefaults(accounts: Balance[], entries: Entry[], holds: Hol
   const since = initialPlanDate && first.month === monthKey(initialPlanDate) ? initialPlanDate : reset;
   const tracking = trackedPurchases(card.id, since, entries, holds);
   return { plan, asOf, pending, tracking, target, nextTarget, payday, salaryReceived: salaries.some(t => t.date.startsWith(first.month)) };
+}
+
+/** Actual checking balances at scenario checkpoints, in cents. The overdraft
+ * affects the spending cap but is never plotted as money in the account. */
+export function checkingOutlook(plan: Plan, projection: ReturnType<typeof project>, salaryReceived: boolean) {
+  const { beforePay, debit, remaining, later } = projection;
+  const before = beforePay - plan.overdraft;
+  const after = before + plan.first.salary;
+  const points = [
+    { label: 'Now', balance: plan.current },
+    { label: 'After bills', balance: before },
+  ];
+  if (!salaryReceived) points.push({ label: 'Payday', balance: after });
+  points.push({ label: 'Card debit', balance: after - debit });
+  if (later) points.push({ label: 'Month end', balance: remaining - plan.overdraft });
+  return points;
 }

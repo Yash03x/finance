@@ -16,10 +16,10 @@ type Book = 'EU' | 'IN';
 
 /** Section headings for Insight.group. */
 export const INSIGHT_SECTIONS: Record<InsightGroup, string> = {
-  trend: 'Where it is heading',
-  rhythm: 'How the money actually moves',
-  commitment: 'What is already decided',
-  shape: 'The shape of it',
+  trend: 'Recent changes',
+  rhythm: 'Payment patterns',
+  commitment: 'Commitments',
+  shape: 'Spending mix',
 };
 
 const TONE_CLASS: Record<NonNullable<Insight['tone']>, string> = {
@@ -62,21 +62,21 @@ function sectionsOf(rows: Insight[], preferred?: InsightGroup[]): InsightGroup[]
 
 export function InsightCard({ insight, book, dense = false }: { insight: Insight; book: Book; dense?: boolean }) {
   return (
-    <div className={cx('card relative z-[1] h-full', dense ? 'p-3' : 'p-3.5')}>
-      <div className="microlabel">{insight.title}</div>
+    <div className={cx('h-full [overflow-wrap:anywhere]', dense ? 'p-3' : 'p-4')}>
+      <div className="text-[13px] font-medium text-[var(--muted)]">{insight.title}</div>
       <div
         className={cx(
-          'mt-1 font-semibold leading-none tracking-[-0.01em] tabular-nums',
+          'mt-2 font-semibold leading-tight tracking-[-0.01em] tabular-nums',
           dense ? 'text-[19px]' : 'text-[22px]',
           toneClass(insight.tone),
         )}
       >
         {formatValue(insight, book)}
       </div>
-      <p className={cx('mt-2 leading-relaxed text-ink-l2 dark:text-ink-2', dense ? 'text-[11.5px]' : 'text-[12px]')}>
+      <p className={cx('mt-2 leading-relaxed text-ink-l2 dark:text-ink-2', dense ? 'text-xs' : 'text-[13px]')}>
         {insight.detail}
       </p>
-      {insight.sub && !dense && <p className="mt-1 text-[11px] text-ink-l3 dark:text-ink-3">{insight.sub}</p>}
+      {insight.sub && !dense && <p className="mt-1 text-xs text-ink-l3 dark:text-ink-3">{insight.sub}</p>}
     </div>
   );
 }
@@ -88,7 +88,7 @@ export function InsightCard({ insight, book, dense = false }: { insight: Insight
  */
 function CardGrid({ rows, book, dense }: { rows: Insight[]; book: Book; dense?: boolean }) {
   return (
-    <div className="flex flex-wrap gap-3">
+    <div className="insight-grid">
       {rows.map((i) => (
         <div key={i.key} className={cx('min-w-0 flex-1', dense ? 'basis-[240px]' : 'basis-[300px]')}>
           <InsightCard insight={i} book={book} dense={dense} />
@@ -158,7 +158,7 @@ export function InsightPanel({
       ) : (
         <CardGrid rows={rows} book={book} dense={dense} />
       )}
-      {footer && <div className="mt-3 text-[11px] text-ink-l3 dark:text-ink-3">{footer}</div>}
+      {footer && <div className="mt-3 text-xs text-ink-l3 dark:text-ink-3">{footer}</div>}
     </Panel>
   );
 }
@@ -169,7 +169,7 @@ export function InsightPanel({
  * banner rather than a lonely third of a grid.
  */
 export function InsightStrip({ state, label, groups, limit }: SurfaceProps & { label: ReactNode }) {
-  const heading = <div className="microlabel mb-2">{label}</div>;
+  const heading = <div className="section-title mb-3">{label}</div>;
   if (state.loading && !state.data) {
     return (
       <div>
@@ -193,7 +193,7 @@ export function InsightStrip({ state, label, groups, limit }: SurfaceProps & { l
   return (
     <div>
       {heading}
-      <div className="flex flex-wrap gap-3">
+      <div className="insight-grid">
         {rows.map((i) => (
           <div key={i.key} className="min-w-0 flex-1 basis-[280px]">
             <InsightCard insight={i} book={book} />

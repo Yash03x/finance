@@ -8,7 +8,9 @@ import {
   YAxis,
   CartesianGrid,
   Tooltip,
-  Cell,
+  LineChart,
+  Line,
+  Legend,
 } from 'recharts';
 import { api, useApi, useAction } from '../api/client';
 import type { RemittanceDerived } from '../../shared/types';
@@ -24,6 +26,7 @@ import {
   EmptyState,
 } from '../components/ui';
 import { Modal } from '../components/Modal';
+import { useViews } from '../components/Views';
 import { IconPlus } from '../components/icons';
 import { eur, inr, num, pct, formatDate, formatMonth, todayISO, cx } from '../lib/format';
 import { CHART, CHART_CURSOR, CHART_TICK, CHART_TOOLTIP } from '../lib/chartTheme';
@@ -134,6 +137,7 @@ function RatePreview({ form }: { form: FormState }) {
 }
 
 export default function Remittances() {
+  const { view, navigation } = useViews('Remittances', { transfers: 'Transfers', rates: 'Rates & fees' });
   const { data, loading, error, refetch } = useApi(() => api.remittances.list(), []);
 
   const [modalOpen, setModalOpen] = useState(false);
@@ -160,7 +164,6 @@ export default function Remittances() {
           date: formatDate(r.date),
           effective: r.effective_rate,
           mid: r.mid_market_rate,
-          lost: r.markup_vs_mid !== null && r.markup_vs_mid > 0,
         })),
     [rows],
   );
@@ -247,12 +250,12 @@ export default function Remittances() {
   return (
     <div>
       <PageHeader
-        title="Remittances — India FX"
-        subtitle="Track EUR → INR transfers and how your effective rate compares to the mid-market rate."
+        title="Remittances"
+        subtitle="Track euro transfers to India and compare the rates you received."
         actions={
           <>
-            <button className="btn-ghost" onClick={() => setMidOpen(true)}>
-              Fill mid-market rates{missingMid > 0 ? ` (${missingMid})` : ''}
+            <button className="btn-outline" onClick={() => setMidOpen(true)}>
+              Enter market rates{missingMid > 0 ? ` (${missingMid})` : ''}
             </button>
             <button className="btn-primary flex items-center gap-1.5" onClick={openAdd}>
               <IconPlus className="h-4 w-4" />
@@ -266,202 +269,141 @@ export default function Remittances() {
       {error && <ErrorNote error={error} />}
 
       {!loading && !error && data && (
-        <div className="space-y-5">
-          {/* KPI row */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div className="space-y-4">
+          <div className="kpi-band">
             <KpiCard
-              label="Blended effective rate"
+              hero label="Blended effective rate"
               value={data.blended_rate === null ? '–' : `${num(data.blended_rate, 2)}`}
-              sub="INR per EUR, across all sends"
+              sub="INR per euro, after fees"
             />
             <KpiCard
               label="Total EUR cost"
               value={eur(data.total_eur_cost)}
               sub="EUR sent + fees"
-              tone="neg"
             />
             <KpiCard
               label="Total INR received"
               value={inr(data.total_inr)}
-              sub="Landed in India"
+              sub="Across all transfers"
               tone="pos"
             />
           </div>
 
-          {/* Volume & cost KPIs */}
+          {navigation}
           {kpis.unallocatedCount > 0 && (
             <p className="rounded-ctl bg-surface-l3 px-4 py-3 text-sm text-ink-l2 dark:bg-surface-2 dark:text-ink-2">
               Fee breakdown pending for {kpis.unallocatedCount} {kpis.unallocatedCount === 1 ? 'transfer' : 'transfers'} totaling {eur(kpis.unallocatedEurCost)}.
               {' '}Total cost and effective rates include this money. Principal and fee figures below include only known amounts.
             </p>
           )}
-          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-            <KpiCard label={kpis.unallocatedCount ? 'Known principal' : 'All-time sent'} value={eur(kpis.allTimeSent)} sub="EUR sent, before fees" />
-            <KpiCard
-              label={kpis.unallocatedCount ? 'Known fees' : 'All-time fees'}
-              value={eur(kpis.allTimeFees)}
-              sub={kpis.feePerThousand !== null ? `${eur(kpis.feePerThousand)} per €1.000 sent` : undefined}
-              tone="neg"
-            />
-            <KpiCard
-              label={`${kpis.unallocatedCount ? 'Known principal in' : 'Sent in'} ${todayISO().slice(0, 4)}`}
-              value={eur(kpis.yearSent)}
-              sub={kpis.yearRunRate !== null ? `≈ ${eur(kpis.yearRunRate)}/mo run-rate` : 'nothing sent yet this year'}
-            />
-            <KpiCard
-              label="Lost to fees+FX vs mid"
-              value={kpis.lostVsMidCount > 0 ? eur(kpis.lostVsMid) : '–'}
-              sub={
-                kpis.lostVsMidCount > 0
-                  ? `across ${kpis.lostVsMidCount} ${kpis.lostVsMidCount === 1 ? 'send' : 'sends'} with a mid rate`
-                  : 'no mid-market rates yet — use “Fill mid-market rates”'
-              }
-              tone={kpis.lostVsMidCount > 0 ? 'neg' : 'neutral'}
-            />
-          </div>
+          {view === 'rates' && <>
+            <div className="kpi-band">
+              <KpiCard label={kpis.unallocatedCount ? 'Known principal' : 'All-time sent'} value={eur(kpis.allTimeSent)} sub="EUR sent, before fees" />
+              <KpiCard
+                label={kpis.unallocatedCount ? 'Known fees' : 'All-time fees'}
+                value={eur(kpis.allTimeFees)}
+                sub={kpis.feePerThousand !== null ? `${eur(kpis.feePerThousand)} per €1.000 sent` : undefined}
+                tone="neg"
+              />
+              <KpiCard
+                label={`${kpis.unallocatedCount ? 'Known principal in' : 'Sent in'} ${todayISO().slice(0, 4)}`}
+                value={eur(kpis.yearSent)}
+                sub={kpis.yearRunRate !== null ? `≈ ${eur(kpis.yearRunRate)}/month on average` : 'nothing sent yet this year'}
+              />
+              <KpiCard
+                label="Cost vs mid-market"
+                value={kpis.lostVsMidCount > 0 ? eur(kpis.lostVsMid) : '–'}
+                sub={
+                  kpis.lostVsMidCount > 0
+                    ? `across ${kpis.lostVsMidCount} ${kpis.lostVsMidCount === 1 ? 'transfer' : 'transfers'} with a mid rate`
+                    : 'Enter market rates to compare'
+                }
+                tone={kpis.lostVsMidCount > 0 ? 'neg' : 'neutral'}
+              />
+            </div>
 
-          {/* EUR sent per month */}
-          {kpis.monthly.length > 0 && (
-            <Panel title={kpis.unallocatedCount ? 'Known EUR principal per month' : 'EUR sent per month'}>
-              <ResponsiveContainer width="100%" height={220}>
-                <BarChart data={kpis.monthly} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="rgb(233 221 197 / 0.10)" vertical={false} />
-                  <XAxis
-                    dataKey="month"
-                    tickFormatter={(m) => formatMonth(String(m))}
-                    tick={CHART_TICK}
-                    tickLine={false}
-                    axisLine={{ stroke: 'rgb(233 221 197 / 0.10)' }}
-                  />
-                  <YAxis tick={CHART_TICK} tickLine={false} axisLine={false} width={56} />
-                  <Tooltip
-                    formatter={(v: number | string) => [eur(typeof v === 'number' ? v : Number(v)), 'Sent']}
-                    labelFormatter={(m) => formatMonth(String(m))}
-                    contentStyle={CHART_TOOLTIP}
-                    cursor={CHART_CURSOR}
-                  />
-                  <Bar dataKey="sent" fill={CHART.brass} radius={[3, 3, 0, 0]}  isAnimationActive={false}/>
-                </BarChart>
-              </ResponsiveContainer>
-            </Panel>
-          )}
+            <div className="grid gap-4 xl:grid-cols-2">
+              {kpis.monthly.length > 0 && (
+                <Panel title={kpis.unallocatedCount ? 'Known principal by month' : 'Euros sent by month'}>
+                  <ResponsiveContainer width="100%" height={256}>
+                    <BarChart data={kpis.monthly} margin={{ top: 8, right: 12, left: 0, bottom: 0 }} accessibilityLayer>
+                      <CartesianGrid strokeDasharray="3 3" stroke={CHART.grid} vertical={false} />
+                      <XAxis dataKey="month" tickFormatter={formatMonth} tick={CHART_TICK} tickLine={false}
+                        minTickGap={18} axisLine={{ stroke: CHART.grid }} />
+                      <YAxis tick={CHART_TICK} tickLine={false} axisLine={false} width={56} />
+                      <Tooltip formatter={(v: number | string) => [eur(Number(v)), 'Sent']}
+                        labelFormatter={m => formatMonth(String(m))} contentStyle={CHART_TOOLTIP} cursor={CHART_CURSOR} />
+                      <Bar dataKey="sent" fill={CHART.brass} radius={[3, 3, 0, 0]} maxBarSize={56} isAnimationActive={false} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </Panel>
+              )}
+              {chartData.length > 0 && (
+                <Panel title="Rupees per euro">
+                  <ResponsiveContainer width="100%" height={256}>
+                    <LineChart data={chartData} margin={{ top: 8, right: 12, left: 0, bottom: 0 }} accessibilityLayer>
+                      <CartesianGrid strokeDasharray="3 3" stroke={CHART.grid} vertical={false} />
+                      <XAxis dataKey="date" tick={CHART_TICK} tickLine={false} minTickGap={18} axisLine={{ stroke: CHART.grid }} />
+                      <YAxis tick={CHART_TICK} tickLine={false} axisLine={false} width={48} domain={['auto', 'auto']} />
+                      <Tooltip formatter={(value: number | string) => num(Number(value), 2)} contentStyle={CHART_TOOLTIP} />
+                      <Legend wrapperStyle={{ fontSize: 12 }} />
+                      <Line dataKey="effective" name="Effective" stroke={CHART.brass} strokeWidth={2}
+                        isAnimationActive={false} dot={{ r: 3 }} />
+                      {missingMid < rows.length && <Line dataKey="mid" name="Mid-market" stroke={CHART.transfer}
+                        strokeWidth={2} strokeDasharray="4 4" isAnimationActive={false} dot={{ r: 3 }} />}
+                    </LineChart>
+                  </ResponsiveContainer>
+                </Panel>
+              )}
+            </div>
+            <p className="text-[13px] leading-relaxed text-[var(--muted)]">
+              The effective rate is rupees received divided by total euros paid, including fees.
+              A positive markup means you received fewer rupees than the mid-market rate.
+            </p>
+          </>}
 
-          {/* Explainer */}
-          <p className="text-xs text-ink-l2 dark:text-ink-2">
-            Effective rate = INR received ÷ (EUR sent + fee). Markup vs mid = how far your effective
-            rate fell short of the mid-market rate (red = you lost vs mid, green = you beat it).
-          </p>
-
-          {/* Chart */}
-          {chartData.length > 0 && (
-            <Panel title="Effective rate over time (INR / EUR)">
-              <ResponsiveContainer width="100%" height={300}>
-                <BarChart data={chartData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-                  <CartesianGrid
-                    strokeDasharray="3 3"
-                    stroke="rgb(233 221 197 / 0.10)"
-                    vertical={false}
-                  />
-                  <XAxis
-                    dataKey="date"
-                    tick={{ fontSize: 9, fill: '#716C61', fontFamily: 'ui-monospace, monospace' }}
-                    tickLine={false}
-                    axisLine={{ stroke: 'rgb(233 221 197 / 0.10)' }}
-                  />
-                  <YAxis
-                    tick={{ fontSize: 9, fill: '#716C61', fontFamily: 'ui-monospace, monospace' }}
-                    tickLine={false}
-                    axisLine={false}
-                    width={48}
-                    domain={['auto', 'auto']}
-                  />
-                  <Tooltip
-                    formatter={(value: number | string, name) => [
-                      num(typeof value === 'number' ? value : Number(value), 2),
-                      name === 'effective' ? 'Effective' : 'Mid-market',
-                    ]}
-                    contentStyle={CHART_TOOLTIP}
-                    cursor={CHART_CURSOR}
-                  />
-                  <Bar dataKey="effective" name="effective" radius={[3, 3, 0, 0]} isAnimationActive={false}>
-                    {chartData.map((d, i) => (
-                      <Cell key={i} fill={d.lost ? '#E36B62' : '#5BC98A'} />
-                    ))}
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
-              <p className="mt-2 text-xs text-ink-l3 dark:text-ink-3">
-                Bars are green when your effective rate beat (or matched) the mid-market rate, red
-                when it fell short.
-              </p>
-            </Panel>
-          )}
-
-          {/* Table */}
-          <Panel title="All remittances">
+          {view === 'transfers' && <Panel title="All transfers">
             {rows.length === 0 ? (
               <EmptyState
                 title="No remittances yet"
                 hint="Add your first EUR → INR transfer to start tracking effective rates."
               />
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
+              <div className="record-list">
+                <table className="w-full">
                   <thead>
                     <tr>
-                      <th className="th text-left">Date</th>
-                      <th className="th text-right">EUR sent</th>
-                      <th className="th text-right">Fee</th>
-                      <th className="th text-right">Total EUR cost</th>
-                      <th className="th text-right">INR received</th>
+                      <th className="th">Date & notes</th>
+                      <th className="th text-right">Total paid</th>
+                      <th className="th text-right">Received</th>
                       <th className="th text-right">Effective rate</th>
                       <th className="th text-right">Mid-market</th>
-                      <th className="th text-right">Markup vs mid</th>
-                      <th className="th text-left">Notes</th>
+                      <th className="th text-right">Markup</th>
                       <th className="th text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {rows.map((r) => (
-                      <tr
-                        key={r.id}
-                        className="border-t border-hairline-light dark:border-hairline"
-                      >
-                        <td className="td whitespace-nowrap">{formatDate(r.date)}</td>
-                        <td className="td text-right tabular-nums">{(r.unallocated_eur_cost ?? 0) > 0 ? 'Pending split' : eur(r.eur_sent)}</td>
-                        <td className="td text-right tabular-nums">{(r.unallocated_eur_cost ?? 0) > 0 ? 'Unknown' : eur(r.fee)}</td>
-                        <td className="td text-right tabular-nums">{eur(r.total_eur_cost)}</td>
-                        <td className="td text-right tabular-nums">{inr(r.inr_received)}</td>
-                        <td className="td text-right tabular-nums">{num(r.effective_rate, 2)}</td>
-                        <td className="td text-right tabular-nums">
-                          {r.mid_market_rate === null ? (
-                            <span className="text-ink-l3 dark:text-ink-3">–</span>
-                          ) : (
-                            num(r.mid_market_rate, 2)
-                          )}
+                    {rows.map(r => (
+                      <tr key={r.id} className="tr-hover">
+                        <td className="td">
+                          <div className="font-medium">{formatDate(r.date)}</div>
+                          {r.notes && <div className="mt-1 max-w-xs text-xs text-[var(--muted)]">{r.notes}</div>}
                         </td>
+                        <td className="td text-right" data-label="Total paid">
+                          <strong className="font-semibold">{eur(r.total_eur_cost)}</strong>
+                          <div className="mt-1 text-xs text-[var(--muted)]">
+                            {(r.unallocated_eur_cost ?? 0) > 0 ? 'Fee unknown' : `${eur(r.eur_sent)} + ${eur(r.fee)} fee`}
+                          </div>
+                        </td>
+                        <td className="td text-right font-medium text-pos-deep dark:text-pos" data-label="Received">{inr(r.inr_received)}</td>
+                        <td className="td text-right" data-label="Effective rate">{num(r.effective_rate, 2)}</td>
+                        <td className="td text-right" data-label="Mid-market">{num(r.mid_market_rate, 2)}</td>
+                        <td className="td text-right" data-label="Markup"><MarkupCell value={r.markup_vs_mid} /></td>
                         <td className="td text-right">
-                          <MarkupCell value={r.markup_vs_mid} />
-                        </td>
-                        <td className="td max-w-[16rem] truncate text-ink-l2 dark:text-ink-2">
-                          {r.notes ? (
-                            <span title={r.notes}>{r.notes}</span>
-                          ) : (
-                            <span className="text-ink-l3 dark:text-ink-3">—</span>
-                          )}
-                        </td>
-                        <td className="td text-right">
-                          <div className="flex justify-end gap-1.5">
-                            <button className="btn-ghost px-2 py-1" onClick={() => openEdit(r)}>
-                              Edit
-                            </button>
-                            <button
-                              className="btn-danger px-2 py-1"
-                              onClick={() => onDelete(r)}
-                              disabled={removeState.loading}
-                            >
-                              Delete
-                            </button>
+                          <div className="flex justify-end gap-1">
+                            <button className="btn-ghost px-2" aria-label={`Edit transfer on ${formatDate(r.date)}`} onClick={() => openEdit(r)}>Edit</button>
+                            <button className="btn-ghost px-2 text-[var(--spending)]" aria-label={`Delete transfer on ${formatDate(r.date)}`}
+                              onClick={() => onDelete(r)} disabled={removeState.loading}>Delete</button>
                           </div>
                         </td>
                       </tr>
@@ -475,7 +417,7 @@ export default function Remittances() {
                 <ErrorNote error={removeState.error} />
               </div>
             )}
-          </Panel>
+          </Panel>}
         </div>
       )}
 
@@ -656,7 +598,7 @@ function MidRatesModal({
   }
 
   return (
-    <Modal open onClose={onClose} title="Fill mid-market rates">
+    <Modal open onClose={onClose} title="Enter market rates">
       <div className="space-y-4">
         <p className="text-xs text-ink-l2 dark:text-ink-2">
           Remittances without a mid-market rate get the rate on their date, or the nearest prior

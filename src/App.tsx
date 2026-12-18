@@ -1,11 +1,11 @@
-import { useState } from 'react';
-import { NavLink, Outlet, Route, Routes, useLocation } from 'react-router-dom';
+import { useEffect, useRef } from 'react';
+import { Link, NavLink, Route, Routes, useLocation } from 'react-router-dom';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { useTheme } from './lib/theme';
 import { cx } from './lib/format';
 import {
+  IconBook, IconClose, IconLock, IconMenu, IconMoon, IconSun, IconCalendar,
   IconDashboard,
-  IconChart,
   IconLedger,
   IconWallet,
   IconCard,
@@ -35,117 +35,115 @@ import Reports from './pages/Reports';
 import Goals from './pages/Goals';
 import SettingsPage from './pages/Settings';
 
-const NAV = [
-  { to: '/', label: 'Dashboard', icon: IconDashboard, end: true },
-  { to: '/forecast', label: 'Payday forecast', icon: IconChart },
-  { to: '/transactions', label: 'Transactions', icon: IconLedger },
-  { to: '/accounts', label: 'Accounts', icon: IconWallet },
-  { to: '/cards', label: 'Cards & Cycles', icon: IconCard },
-  { to: '/remittances', label: 'Remittances', icon: IconGlobe },
-  { to: '/india', label: 'India', icon: IconRupee },
-  { to: '/trips', label: 'Trips', icon: IconPlane },
-  { to: '/recurring', label: 'Recurring', icon: IconRepeat },
-  { to: '/trends', label: 'Trends', icon: IconTrend },
-  { to: '/reports', label: 'Reports', icon: IconReport },
-  { to: '/goals', label: 'Goals', icon: IconTarget },
-  { to: '/settings', label: 'Settings / Data', icon: IconGear },
+const groups = [
+  { title: 'Workspace', pages: [
+    { to: '/', label: 'Dashboard', icon: IconDashboard },
+    { to: '/transactions', label: 'Transactions', icon: IconLedger },
+    { to: '/accounts', label: 'Accounts', icon: IconWallet },
+    { to: '/cards', label: 'Cards & cycles', icon: IconCard },
+  ] },
+  { title: 'Planning', pages: [
+    { to: '/forecast', label: 'Payday forecast', icon: IconCalendar },
+    { to: '/recurring', label: 'Recurring', icon: IconRepeat },
+    { to: '/goals', label: 'Goals', icon: IconTarget },
+  ] },
+  { title: 'Insights', pages: [
+    { to: '/trends', label: 'Trends', icon: IconTrend },
+    { to: '/reports', label: 'Reports', icon: IconReport },
+    { to: '/trips', label: 'Trips', icon: IconPlane },
+    { to: '/remittances', label: 'Remittances', icon: IconGlobe },
+    { to: '/india', label: 'India', icon: IconRupee },
+  ] },
 ];
+const settings = { to: '/settings', label: 'Settings', icon: IconGear };
+const pages = [...groups.flatMap(g => g.pages), settings];
+
+function Brand({ close }: { close?: () => void }) {
+  return <Link onClick={close} to="/" className="inline-flex items-center gap-3 font-display text-2xl font-bold tracking-tight lg:text-[28px]">
+    <IconBook className="h-7 w-7 text-brass-deep dark:text-brass lg:h-8 lg:w-8" />Finance
+  </Link>;
+}
+
+function ThemeButton() {
+  const { theme, toggle } = useTheme();
+  const Icon = theme === 'dark' ? IconSun : IconMoon;
+  return <button className="icon-btn" onClick={toggle} aria-label="Toggle theme"
+    title={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}>
+    <Icon />
+  </button>;
+}
+
+function Navigation({ close }: { close?: () => void }) {
+  const link = (n: typeof settings) => (
+    <NavLink key={n.to} to={n.to} onClick={close} className={({ isActive }) => cx('nav-item', isActive && 'current')}>
+      <n.icon className="h-[18px] w-[18px] shrink-0" />{n.label}
+    </NavLink>
+  );
+  return <div className="flex h-full flex-col">
+    <div className="flex h-[74px] shrink-0 items-center justify-between pl-6 pr-3">
+      <Brand close={close} />
+      {close && <button onClick={close} className="icon-btn" aria-label="Close navigation"><IconClose /></button>}
+    </div>
+    <nav aria-label="Main" className="nav-groups min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-3">
+      {groups.map(group => <div key={group.title}>
+        <div className="microlabel mb-2 px-3">{group.title}</div>
+        {group.pages.map(link)}
+      </div>)}
+    </nav>
+    <div className="px-3 pb-2 pt-1">
+      {link(settings)}
+      <div className="mt-2 flex items-center justify-between border-t border-hairline-light pl-3 pt-2 text-[13px] text-ink-l2 dark:border-hairline dark:text-ink-2">
+        <span className="flex items-center gap-3"><IconLock className="h-4 w-4" />Local only</span>
+        <ThemeButton />
+      </div>
+    </div>
+  </div>;
+}
 
 export default function App() {
-  const { theme, toggle } = useTheme();
-  const [mobileOpen, setMobileOpen] = useState(false);
-  const location = useLocation();
-
-  const active = NAV.find((n) => (n.to === '/' ? location.pathname === '/' : location.pathname.startsWith(n.to)));
-  const pageLabel = (active?.label ?? 'Dashboard').replace(' / Data', '');
-
+  const { pathname } = useLocation();
+  const drawer = useRef<HTMLDialogElement>(null);
+  const main = useRef<HTMLElement>(null);
+  const previous = useRef(pathname);
+  useEffect(() => {
+    const wide = window.matchMedia('(min-width: 1024px)');
+    const onResize = () => { if (wide.matches) drawer.current?.close(); };
+    wide.addEventListener('change', onResize);
+    return () => wide.removeEventListener('change', onResize);
+  }, []);
+  useEffect(() => {
+    const page = pages.find(n => n.to === pathname || pathname.startsWith(n.to + '/'));
+    const title = pathname === '/forecast/history' ? 'Monthly history' : page?.label ?? 'Page unavailable';
+    document.title = title + ' · Finance';
+    drawer.current?.close();
+    if (previous.current !== pathname) {
+      previous.current = pathname;
+      window.scrollTo(0, 0);
+      main.current?.focus({ preventScroll: true });
+    }
+  }, [pathname]);
   return (
-    <div className="min-h-screen">
-      {/* Sidebar */}
-      <aside
-        className={cx(
-          'fixed inset-y-0 left-0 z-40 flex w-[212px] shrink-0 flex-col border-r border-hairline-light bg-surface-l1 dark:border-hairline dark:bg-surface-1',
-          'transition-transform',
-          mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0',
-        )}
-      >
-        <div className="flex h-[50px] items-center gap-2.5 px-4">
-          <span className="flex h-[30px] w-[30px] items-center justify-center rounded-ctl border border-brass-line bg-brass-dim font-mono text-[15px] font-semibold text-brass-deep dark:text-brass">
-            €
-          </span>
-          <div className="leading-tight">
-            <div className="text-[14px] font-[650] tracking-tight text-ink-l1 dark:text-ink-1">Finance</div>
-            <div className="font-mono text-[8.5px] uppercase tracking-[0.22em] text-brass-deep dark:text-brass">Local · Private</div>
-          </div>
-        </div>
-        <nav className="mt-1 flex-1 space-y-0.5 overflow-y-auto px-2.5 pb-4">
-          {NAV.map((n) => (
-            <NavLink
-              key={n.to}
-              to={n.to}
-              end={n.end}
-              onClick={() => setMobileOpen(false)}
-              className={({ isActive }) =>
-                cx(
-                  'group relative flex items-center gap-2.5 rounded-ctl px-2.5 py-[6.5px] text-[12.5px] transition-colors',
-                  isActive
-                    ? 'bg-brass-dim font-semibold text-brass-deep shadow-[inset_2px_0_0_0_#c9a96d] dark:text-brass'
-                    : 'font-medium text-ink-l2 hover:bg-surface-l3 hover:text-ink-l1 dark:text-ink-2 dark:hover:bg-surface-2 dark:hover:text-ink-1',
-                )
-              }
-            >
-              <n.icon className="h-[15px] w-[15px] shrink-0" />
-              {n.label}
-            </NavLink>
-          ))}
-        </nav>
-        <div className="p-2.5">
-          <div className="rounded-ctl border border-hairline-light bg-surface-l3/60 p-2.5 dark:border-hairline dark:bg-surface-2/60">
-            <div className="flex items-center gap-1.5 font-mono text-[9px] uppercase tracking-[0.12em] text-ink-l1 dark:text-ink-1">
-              <span className="relative inline-flex h-1.5 w-1.5">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-pos opacity-60" />
-                <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-pos" />
-              </span>
-              127.0.0.1 only
-            </div>
-            <div className="mt-1 font-mono text-[9px] leading-relaxed text-ink-l3 dark:text-ink-3">
-              finances.db · sqlite<br />0 network calls
-            </div>
-          </div>
-        </div>
+    <>
+      <a className="skip-link" href="#main">Skip to content</a>
+      <aside className="fixed inset-y-0 left-0 hidden w-[232px] border-r border-hairline-light dark:border-hairline lg:block">
+        <Navigation />
       </aside>
-
-      {/* Backdrop for mobile */}
-      {mobileOpen && (
-        <div className="fixed inset-0 z-30 bg-black/40 lg:hidden" onClick={() => setMobileOpen(false)} />
-      )}
-
-      {/* Main column */}
-      <div className="lg:pl-[212px]">
-        <header className="sticky top-0 z-20 flex h-[50px] items-center justify-between border-b border-hairline-light bg-bg-light/[0.88] px-4 backdrop-blur-xl dark:border-hairline dark:bg-bg/[0.88] sm:px-5">
-          <div className="flex items-center gap-3">
-            <button className="btn-ghost px-2 lg:hidden" onClick={() => setMobileOpen((v) => !v)} aria-label="Menu">
-              ☰
-            </button>
-            <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink-l3 dark:text-ink-3">
-              Finance <span className="mx-1 text-ink-l3/60 dark:text-ink-3/60">/</span>
-              <span className="text-brass-deep dark:text-brass">{pageLabel}</span>
-            </div>
-          </div>
-          <button
-            className="rounded-ctl border border-hairline-light2 bg-surface-l2 px-2.5 py-1 font-mono text-[9.5px] uppercase tracking-[0.14em] text-ink-l2 transition hover:border-brass-line hover:text-brass-deep dark:border-hairline-2 dark:bg-surface-2 dark:text-ink-2 dark:hover:text-brass-bright"
-            onClick={toggle}
-            aria-label="Toggle theme"
-          >
-            Theme · {theme}
-          </button>
-        </header>
-
-        <main className="mx-auto max-w-[1180px] animate-fade-up p-5">
-          <ErrorBoundary key={location.pathname}>
+      <header className="mobile-header">
+        <button className="icon-btn" onClick={() => drawer.current?.showModal()} aria-haspopup="dialog" aria-label="Open navigation">
+          <IconMenu />
+        </button>
+        <Brand /><ThemeButton />
+      </header>
+      <dialog ref={drawer} className="nav-drawer" aria-label="Navigation"
+        onClick={e => { if (e.target === e.currentTarget) e.currentTarget.close(); }}>
+        <Navigation close={() => drawer.current?.close()} />
+      </dialog>
+      <div className="lg:pl-[232px]">
+        <main id="main" ref={main} tabIndex={-1} className="mx-auto max-w-[1440px] px-4 pb-14 pt-5 sm:px-6 sm:pt-6 xl:px-9">
+          <ErrorBoundary key={pathname}>
             <Routes>
               <Route path="/" element={<Dashboard />} />
-              <Route path="/forecast" element={<ForecastLayout />}>
+              <Route path="/forecast">
                 <Route index element={<PaydayForecast />} />
                 <Route path="history" element={<MonthlyHistory />} />
               </Route>
@@ -161,25 +159,11 @@ export default function App() {
               <Route path="/reports" element={<Reports />} />
               <Route path="/goals" element={<Goals />} />
               <Route path="/settings" element={<SettingsPage />} />
+              <Route path="*" element={<div><h1 className="page-title">Page unavailable</h1><Link className="text-link mt-5" to="/">Back to dashboard</Link></div>} />
             </Routes>
           </ErrorBoundary>
         </main>
       </div>
-    </div>
+    </>
   );
-}
-
-function ForecastLayout() {
-  const tab = ({ isActive }: { isActive: boolean }) => cx(
-    'border-b-2 px-3 py-2 text-[13px] font-medium',
-    isActive ? 'border-brass text-brass-deep dark:text-brass' :
-      'border-transparent text-ink-l2 hover:border-brass-line dark:text-ink-2',
-  );
-  return <>
-    <nav aria-label="Forecast views" className="mb-5 flex gap-1 border-b border-hairline-light dark:border-hairline">
-      <NavLink end className={tab} to="/forecast">Payday plan</NavLink>
-      <NavLink className={tab} to="/forecast/history">Monthly history</NavLink>
-    </nav>
-    <Outlet />
-  </>;
 }

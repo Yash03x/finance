@@ -375,6 +375,90 @@ MIGRATIONS.push({
   },
 });
 
+MIGRATIONS.push({
+  version: 18,
+  up: (db) => {
+    // A single bank posting can include both trip and non-trip costs. Keep its
+    // full amount for statements, balances and all non-trip calculations.
+    db.exec(`
+      ALTER TABLE transactions ADD COLUMN trip_amount REAL CHECK (
+        trip_amount IS NULL OR (
+          trip_id IS NOT NULL AND type = 'expense' AND trip_amount = round(trip_amount, 2)
+          AND ((trip_amount > 0 AND trip_amount <= amount)
+            OR (trip_amount < 0 AND trip_amount >= amount))
+        )
+      );
+      CREATE TRIGGER clear_shares_before_trip_delete BEFORE DELETE ON trips
+      BEGIN
+        UPDATE transactions SET trip_amount = NULL WHERE trip_id = OLD.id AND trip_amount IS NOT NULL;
+      END;
+    `);
+  },
+});
+
+MIGRATIONS.push({
+  version: 19,
+  up: (db) => {
+    // A posting shared between trips uses explicit parts instead of a direct
+    // trip tag. Unallocated cents stay outside travel. Deleting a trip removes
+    // only its own part, without reallocating anything to the other trips.
+    db.exec(`
+      CREATE TABLE trip_splits (
+        transaction_id INTEGER NOT NULL REFERENCES transactions(id) ON DELETE CASCADE,
+        trip_id INTEGER NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+        amount REAL NOT NULL CHECK (amount != 0 AND amount = round(amount, 2)),
+        PRIMARY KEY (transaction_id, trip_id)
+      );
+      CREATE INDEX idx_split_trip ON trip_splits(trip_id);
+      CREATE TRIGGER protect_split_posting BEFORE UPDATE OF trip_id, amount, type ON transactions
+      WHEN EXISTS (SELECT 1 FROM trip_splits WHERE transaction_id = OLD.id) AND (
+        NEW.trip_id IS NOT NULL OR NEW.type != 'expense' OR NEW.amount * OLD.amount <= 0
+        OR round(abs(NEW.amount) * 100) < (
+          SELECT sum(round(abs(amount) * 100)) FROM trip_splits WHERE transaction_id = OLD.id
+        )
+      )
+      BEGIN
+        SELECT RAISE(ABORT, 'Posting conflicts with assigned trip shares');
+      END;
+    `);
+    for (const event of ['INSERT', 'UPDATE']) {
+      db.exec(`
+        CREATE TRIGGER validate_trip_split_${event} AFTER ${event} ON trip_splits
+        WHEN NOT EXISTS (
+          SELECT 1 FROM transactions t WHERE t.id = NEW.transaction_id
+            AND t.trip_id IS NULL AND t.type = 'expense' AND t.amount * NEW.amount > 0
+            AND round(abs(t.amount) * 100) >= (
+              SELECT sum(round(abs(amount) * 100)) FROM trip_splits WHERE transaction_id = t.id
+            )
+        )
+        BEGIN
+          SELECT RAISE(ABORT, 'Invalid trip split');
+        END;
+      `);
+    }
+  },
+});
+
+MIGRATIONS.push({
+  version: 20,
+  up: (db) => {
+    // A linked hold contributes to the trip estimate only. When the importer
+    // identifies its posting, keep an existing assignment or split intact.
+    db.exec(`
+      ALTER TABLE card_authorizations ADD COLUMN trip_id INTEGER REFERENCES trips(id) ON DELETE SET NULL;
+      CREATE TRIGGER carry_trip_to_posting AFTER UPDATE OF status, posted_transaction_id ON card_authorizations
+      WHEN NEW.trip_id IS NOT NULL AND NEW.status = 'posted' AND NEW.posted_transaction_id IS NOT NULL
+        AND (OLD.status != 'posted' OR OLD.posted_transaction_id IS NOT NEW.posted_transaction_id)
+      BEGIN
+        UPDATE transactions SET trip_id = NEW.trip_id
+        WHERE id = NEW.posted_transaction_id AND account_id = NEW.account_id
+          AND type = 'expense' AND amount < 0 AND deleted_at IS NULL AND trip_id IS NULL
+          AND NOT EXISTS (SELECT 1 FROM trip_splits WHERE transaction_id = NEW.posted_transaction_id);
+      END;
+    `);
+  },
+});
+
 export function migrate(db: Db): void {
   const row = db.prepare('PRAGMA user_version').get() as { user_version: number };
   const current = row?.user_version ?? 0;

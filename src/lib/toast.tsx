@@ -27,11 +27,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastCtx.Provider value={push}>
       {children}
-      <div className="pointer-events-none fixed inset-x-0 bottom-4 z-[100] flex flex-col items-center gap-2 px-4">
+      <div aria-live="polite" className="toast-stack pointer-events-none fixed inset-x-0 bottom-4 z-[100] flex flex-col items-center gap-2 px-4">
         {toasts.map((t) => (
           <div
             key={t.id}
-            className="pointer-events-auto flex items-center gap-3 rounded-ctl border border-brass-line bg-surface-l2 px-4 py-2.5 text-sm shadow-pop dark:bg-surface-2"
+            className="pointer-events-auto flex max-w-full break-words items-center gap-3 rounded-ctl border border-brass-line bg-surface-l2 px-4 py-2.5 text-sm shadow-pop dark:bg-surface-2"
           >
             <span className="text-ink-l2 dark:text-ink-2">{t.message}</span>
             {t.action && (

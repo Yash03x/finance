@@ -1,500 +1,366 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import {
-  ResponsiveContainer,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  Legend,
-} from 'recharts';
-import type { AccountWithBalance, Transaction, TxnType } from '../../shared/types';
-import { api, useApi } from '../api/client';
-import type { Overview, Dashboard as DashboardData, UpcomingItem } from '../api/client';
-import { Panel, KpiCard, Money, Badge, Spinner, ErrorNote, EmptyState } from '../components/ui';
+import { Link } from 'react-router-dom';
+import { Bar, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import type { AccountWithBalance, Transaction } from '../../shared/types';
+import { api, useApi, type Overview, type Dashboard as DashboardData, type UpcomingItem } from '../api/client';
+import { Panel, KpiCard, Money, PageHeader, Spinner, ErrorNote, EmptyState } from '../components/ui';
 import { InsightPanel } from '../components/Insights';
-import { eur, pct, formatDate, formatMonth, todayISO, cx } from '../lib/format';
+import { IconArrow, IconCalendar, IconChevron } from '../components/icons';
+import { PlanOverview } from '../components/PlanOverview';
+import { Modal } from '../components/Modal';
+import { QuickAdd } from './transactions/QuickAdd';
+import { eur, pct, displayDate, formatMonth, todayISO, cx } from '../lib/format';
 import { useAccountNames } from '../lib/useAccountNames';
 import { CHART, CHART_TICK, CHART_TOOLTIP, CHART_TOOLTIP_LABEL, euroTooltip } from '../lib/chartTheme';
 
-const TYPE_BADGE: Record<TxnType, { tone: 'green' | 'slate' | 'violet'; label: string }> = {
-  income: { tone: 'green', label: 'income' },
-  expense: { tone: 'slate', label: 'expense' },
-  transfer: { tone: 'violet', label: 'transfer' },
-};
+const muted = 'text-ink-l2 dark:text-ink-2';
+const line = 'border-hairline-light dark:border-hairline';
 
 export default function Dashboard() {
-  const [month, setMonth] = useState<string | undefined>(undefined);
-  const [range, setRange] = useState<'month' | 'sixMonths' | 'allTime'>('allTime');
-  const navigate = useNavigate();
-  const drill = (category: string, m: string) =>
-    navigate(`/transactions?category=${encodeURIComponent(category)}&month=${m}`);
+  const [month, setMonth] = useState<string>();
+  const dash = useApi(() => api.dashboard());
+  // The month picker only changes the breakdown, never the live plan or the chart.
+  const detail = useApi(() => month ? api.dashboard(month) : Promise.resolve(null), [month]);
+  const overview = useApi(api.overview);
+  const accounts = useApi(api.accounts.list);
+  const categories = useApi(api.categories.list);
+  const runway = useApi(api.runway);
+  const upcoming = useApi(api.upcoming);
+  const forecast = useApi(api.payday);
+  const insights = useApi(() => api.insights('EU'));
+  const names = useAccountNames(accounts.data);
 
-  const dash = useApi(() => api.dashboard(month), [month]);
-  const overviewQ = useApi(() => api.overview(), []);
-  const accountsQ = useApi(() => api.accounts.list(), []);
-  const runwayQ = useApi(() => api.runway(), []);
-  const upcomingQ = useApi(() => api.upcoming(), []);
-  // The euro book only — India has its own insights, in rupees, on its own page.
-  const insightsQ = useApi(() => api.insights('EU'), []);
-
-  const accountNames = useAccountNames(accountsQ.data);
-
-  const title = <h1 className="text-[19px] font-[650] leading-tight tracking-[-0.015em] text-ink-l1 dark:text-ink-1">Dashboard</h1>;
-
-  if (dash.loading && !dash.data) return <div className="space-y-3">{title}<Spinner label="Loading dashboard…" /></div>;
-  if (dash.error) return <div className="space-y-3">{title}<ErrorNote error={dash.error} /></div>;
+  function refresh() {
+    for (const q of [dash, detail, overview, accounts, runway, upcoming, forecast, insights]) q.refetch();
+  }
   const data = dash.data;
-  if (!data) return <div className="space-y-3">{title}<EmptyState title="No data yet" hint="Add accounts and transactions to get started." /></div>;
+  const ov = overview.data;
+  const cards = accounts.data?.filter(a => a.type === 'credit_card' && a.balance < -0.005)
+    .map(a => a.name + ' ' + eur(-a.balance)).join(' · ');
+  const rw = runway.data;
+  const countdown = [
+    rw?.targetMonth && rw.currentNetLiquid < 0 && 'Best case, liquid balance reaches zero in ' + formatMonth(rw.targetMonth),
+    rw?.fullyDebtFreeMonth && !!ov?.owed_on_cards && 'Projected debt-free in ' + formatMonth(rw.fullyDebtFreeMonth),
+  ].filter(Boolean).join(' · ');
 
-  const spendMax = data.spending_by_category.reduce((m, c) => Math.max(m, c.amount), 0);
-  const partialMonths = new Set(data.series.filter((point) => point.partial).map((point) => point.month));
-  const ov = overviewQ.data;
-  const cardsSub = (accountsQ.data ?? [])
-    .filter((a) => a.type === 'credit_card' && (a.balance ?? 0) < -0.005)
-    .map((a) => `${a.name.replace(/ Card$/, '')} ${eur(-(a.balance ?? 0))}`)
-    .join(' · ');
-  // Debt-clear countdown from the runway projection (nulls = never at current pace).
-  const rw = runwayQ.data;
-  const countdown = rw
-    ? [
-        rw.targetMonth ? `net liquid balance reaches €0 in ${formatMonth(rw.targetMonth)} best case` : null,
-        rw.fullyDebtFreeMonth ? `fully debt-free ${formatMonth(rw.fullyDebtFreeMonth)}` : null,
-      ]
-        .filter(Boolean)
-        .join(' · ')
-    : '';
-
-  return (
-    <div className="flex flex-col gap-3">
-      {/* Title row */}
-      <div className="flex flex-wrap items-baseline justify-between gap-3">
-        {title}
-        <div className="flex flex-wrap items-center gap-3">
-          <Link className="btn-outline text-xs" to="/forecast">Payday forecast →</Link>
-          <select
-            aria-label="Month"
-            className="input max-w-[130px] !py-1 text-xs"
-            value={data.month}
-            onChange={(e) => setMonth(e.target.value || undefined)}
-            disabled={data.available_months.length === 0}
-          >
-            {data.available_months.map((m) => (
-              <option key={m} value={m}>{formatMonth(m)}</option>
-            ))}
-          </select>
-          {ov && <span className="microlabel">Complete months through {formatMonth(ov.completeThrough)}</span>}
-        </div>
-      </div>
-
-      {/* Confirmed coverage, including inactive accounts. */}
-      {accountsQ.data && <FreshnessStrip accounts={accountsQ.data} />}
-
-      {/* Account summary */}
-      {ov ? (
-        <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))' }}>
-          <KpiCard
-            hero
-            label="Still owed on cards"
-            value={eur(ov.owed_on_cards)}
-            tone="warn"
-            sub={
-              <>
-                <span className="[overflow-wrap:anywhere]">{cardsSub || 'credit balances carried'}</span>
-                {countdown && <span className="mt-0.5 block text-brass-deep dark:text-brass">{countdown}</span>}
-              </>
-            }
-          />
-          <KpiCard
-            label="Interest & fees paid"
-            value={eur(ov.all_time_interest_and_fees)}
-            tone="neg"
-            sub="all-time · cost of financing"
-          />
-          <KpiCard
-            label="External transfers"
-            value={eur(ov.money_out)}
-            sub="all-time · external tracking account"
-          />
-        </div>
-      ) : (
-        <Spinner label="Loading totals…" />
-      )}
-
-      {/* Known bills due in the next month */}
-      {upcomingQ.data && upcomingQ.data.length > 0 && <UpcomingPanel items={upcomingQ.data} />}
-
-      {/* Income & spending strip */}
-      {ov && <FlowStrip ov={ov} range={range} setRange={setRange} />}
-
-      {/* Charts row 1 */}
-      <div className="grid grid-cols-1 gap-3 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-        <Panel title="Income vs spend vs net · last 12 months">
-          {data.series.length === 0 ? (
-            <EmptyState title="No monthly history yet" hint="Trends appear once you have transactions." />
-          ) : (
-            <ResponsiveContainer width="100%" height={280}>
-              <BarChart data={data.series} margin={{ top: 8, right: 8, left: 8, bottom: 0 }}>
-                <CartesianGrid vertical={false} stroke={CHART.grid} />
-                <XAxis
-                  dataKey="month"
-                  // Recharts uses the formatter to reserve horizontal space for the tick.
-                  tickFormatter={(m) => partialMonths.has(m) ? 'partial' : formatMonth(m).slice(0, 3)}
-                  tick={({ x, y, payload }: { x: number; y: number; payload: { value: string } }) => (
-                    <text {...CHART_TICK} x={x} y={y} textAnchor="middle">
-                      <tspan x={x} dy="0.71em">{formatMonth(payload.value).slice(0, 3)}</tspan>
-                      {partialMonths.has(payload.value) && (
-                        <tspan x={x} dy="1.25em" className="fill-brass-deep dark:fill-brass">partial</tspan>
-                      )}
-                    </text>
-                  )}
-                  axisLine={{ stroke: CHART.grid }}
-                  tickLine={false}
-                />
-                <YAxis tick={CHART_TICK} width={64} tickFormatter={eur} axisLine={false} tickLine={false} />
-                <Tooltip
-                  formatter={euroTooltip}
-                  labelFormatter={(m: string) => `${formatMonth(m)}${partialMonths.has(m) ? ' · partial' : ''}`}
-                  contentStyle={CHART_TOOLTIP}
-                  labelStyle={CHART_TOOLTIP_LABEL}
-                  cursor={{ fill: 'rgba(201,169,109,0.06)' }}
-                />
-                <Legend wrapperStyle={{ fontSize: 11 }} iconType="circle" iconSize={8} />
-                <Bar dataKey="income" name="Income" fill={CHART.income} fillOpacity={0.85} radius={[2, 2, 0, 0]}  isAnimationActive={false}/>
-                <Bar dataKey="spending" name="Spending" fill={CHART.spending} fillOpacity={0.8} radius={[2, 2, 0, 0]}  isAnimationActive={false}/>
-                <Bar dataKey="net" name="Net" fill={CHART.net} radius={[2, 2, 0, 0]}  isAnimationActive={false}/>
-              </BarChart>
-            </ResponsiveContainer>
-          )}
-        </Panel>
-
-        <Panel title={`Spend by category · ${formatMonth(data.month)}`}>
-          {data.spending_by_category.length === 0 ? (
-            <EmptyState title="No spending this month" />
-          ) : (
-            <ul className="space-y-2.5">
-              {data.spending_by_category.map((c, i) => (
-                <li key={c.category}>
-                  <button
-                    className="w-full text-left"
-                    onClick={() => drill(c.category, data.month)}
-                    title={`See ${c.category} transactions in ${formatMonth(data.month)}`}
-                  >
-                    <div className="mb-1 flex items-center justify-between gap-3 text-[12px]">
-                      <span className="truncate text-ink-l1 hover:text-brass-deep dark:text-ink-1 dark:hover:text-brass">{c.category}</span>
-                      <span className="shrink-0 tabular-nums text-ink-l2 dark:text-ink-2">{eur(c.amount)}</span>
-                    </div>
-                    <div className="h-1 w-full overflow-hidden rounded-full bg-surface-l3 dark:bg-surface-3">
-                      <div
-                        className="h-full rounded-full bg-brass"
-                        style={{
-                          width: `${spendMax > 0 ? (c.amount / spendMax) * 100 : 0}%`,
-                          opacity: Math.max(0.45, 1 - i * 0.09),
-                        }}
-                      />
-                    </div>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Panel>
-      </div>
-
-      {/* Charts row 2 */}
-      <div className="grid grid-cols-1 gap-3 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-        <Panel title={`Where it went · ${formatMonth(data.month)}`}>
-          <MonthCompare data={data} />
-          <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div>
-              <div className="microlabel mb-2">Biggest expenses</div>
-              {data.top_expenses.length === 0 ? (
-                <p className="text-xs text-ink-l3 dark:text-ink-3">Nothing this month.</p>
-              ) : (
-                <ul className="space-y-1.5">
-                  {data.top_expenses.map((t) => (
-                    <li key={t.id} className="flex items-center justify-between gap-2 text-[12.5px]">
-                      <span className="truncate text-ink-l1 dark:text-ink-1">{t.description || t.category || '—'}</span>
-                      <Money value={t.amount} className="shrink-0 text-[11px]" />
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-            <div>
-              <div className="microlabel mb-2">Top merchants</div>
-              {data.top_merchants.length === 0 ? (
-                <p className="text-xs text-ink-l3 dark:text-ink-3">Nothing this month.</p>
-              ) : (
-                <ul className="space-y-1.5">
-                  {data.top_merchants.map((m) => (
-                    <li key={m.merchant} className="flex items-center justify-between gap-2 text-[12.5px]">
-                      <span className="flex min-w-0 items-baseline gap-1">
-                        <span className="truncate text-ink-l1 dark:text-ink-1">{m.merchant}</span>
-                        <span className="shrink-0 text-[10.5px] text-ink-l3 dark:text-ink-3">×{m.count}</span>
-                      </span>
-                      <span className="shrink-0 text-[11px] tabular-nums text-neg-deep dark:text-neg">{eur(m.amount)}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          </div>
-        </Panel>
-
-        <Panel title="Recent activity">
-          {accountsQ.error && (
-            <div className="mb-3">
-              <ErrorNote error={accountsQ.error} />
-            </div>
-          )}
-          {data.recent.length === 0 ? (
-            <EmptyState title="No recent transactions" />
-          ) : (
-            <RecentList recent={data.recent.slice(0, 8)} accountNames={accountNames} />
-          )}
-        </Panel>
-      </div>
-
-      {/* The strongest few derived facts. The cockpit above stays the point of this
-          page, so this sits at the bottom, compact, and links out to the full sets. */}
-      <div className="empty:hidden">
-        <InsightPanel
-          state={insightsQ}
-          title="What the numbers say"
-          grouped={false}
-          dense
-          limit={6}
-          footer={
-            <>
-              The strongest findings from your euro ledger. Where it is heading is on{' '}
-              <Link to="/trends" className="text-brass-deep hover:underline dark:text-brass">Trends</Link>, what is
-              already committed and how the spending is shaped on{' '}
-              <Link to="/reports" className="text-brass-deep hover:underline dark:text-brass">Reports</Link>, and the
-              rupee book on <Link to="/india" className="text-brass-deep hover:underline dark:text-brass">India</Link>.
-            </>
-          }
-        />
-      </div>
-
-      <p className="text-[11px] text-ink-l3 dark:text-ink-3">
-        Transfers between your own accounts are excluded from income &amp; spending. Click a category to see its transactions.
+  if (accounts.data?.length === 0 && !accounts.error) return <>
+    <PageHeader title="Dashboard" />
+    <Panel title="Start your ledger">
+      <p className={cx('mb-5 max-w-xl leading-relaxed', muted)}>
+        Add an account to record transactions or import a statement. If you have an existing ledger, restore it from a local backup.
       </p>
-    </div>
-  );
-}
-
-/**
- * One-line data-freshness strip: days since each account's confirmed coverage.
- * Amber when coverage is >14 days old; transaction dates stay separate.
- * Exclude external tracking accounts.
- */
-function FreshnessStrip({ accounts }: { accounts: AccountWithBalance[] }) {
-  const today = todayISO();
-  const rows = accounts.filter((a) => a.type !== 'external' && a.liquid === 1 && (a.is_liability !== 1 || a.balance < -0.005));
-  if (rows.length === 0) return null;
-  const through = rows.every((a) => a.data_through)
-    ? rows.map((a) => a.data_through!).sort()[0]
-    : null;
-  return (
-    <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] leading-none">
-      {through && <span className="mr-2 text-ink-l2 dark:text-ink-2">Updated through {formatDate(through)}</span>}
-      <span className="microlabel mr-1">Coverage age</span>
-      {rows.map((a, i) => {
-        const days =
-          a.data_through != null
-            ? Math.max(0, Math.floor((Date.parse(today) - Date.parse(a.data_through)) / 86_400_000))
-            : null;
-        const stale = days !== null && days > 14;
-        return (
-          <span key={a.id} className="inline-flex min-w-0 max-w-full items-center gap-x-1.5 [overflow-wrap:anywhere]">
-            {i > 0 && <span className="text-ink-l3 dark:text-ink-3">·</span>}
-            <span
-              className={cx(
-                'tabular-nums',
-                stale ? 'font-semibold text-warn-deep dark:text-warn' : 'text-ink-l3 dark:text-ink-3',
-              )}
-              title={`${a.name}: ${a.data_through ? `updated through ${formatDate(a.data_through)}` : 'coverage not confirmed'}; ${a.last_txn_date ? `last transaction ${formatDate(a.last_txn_date)}` : 'no transactions yet'}`}
-            >
-              {a.name.replace(/ Card$/, '')} {days === null ? 'unconfirmed' : `${days}d`}
-            </span>
-          </span>
-        );
-      })}
-    </div>
-  );
-}
-
-const UPCOMING_BADGE: Record<UpcomingItem['source'], { tone: 'slate' | 'amber' | 'violet'; label: string }> = {
-  recurring: { tone: 'slate', label: 'bill' },
-  statement: { tone: 'amber', label: 'statement' },
-  sweep: { tone: 'violet', label: 'auto-debit' },
-};
-
-/** Dated list of everything known to be due in the next month, with the window total. */
-function UpcomingPanel({ items }: { items: UpcomingItem[] }) {
-  const total = items.reduce((s, i) => s + i.amount, 0);
-  return (
-    <Panel
-      title="Coming up (30 days)"
-      actions={<span className="text-[11px] tabular-nums text-ink-l2 dark:text-ink-2">total {eur(total)}</span>}
-    >
-      <ul className="space-y-0.5">
-        {items.map((it, i) => (
-          <li key={`${it.source}-${it.label}-${it.date}-${i}`} className="flex items-center gap-3 rounded-ctl px-1.5 py-1.5 tr-hover">
-            <span className="w-[52px] shrink-0 font-mono text-[10px] text-ink-l3 dark:text-ink-3">
-              {formatDate(it.date).slice(0, 5)}
-            </span>
-            <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink-l1 dark:text-ink-1">{it.label}</span>
-            <span className="hidden shrink-0 sm:block">
-              <Badge tone={UPCOMING_BADGE[it.source].tone}>{UPCOMING_BADGE[it.source].label}</Badge>
-            </span>
-            <span className="w-24 shrink-0 text-right text-[12px] tabular-nums text-neg-deep dark:text-neg">
-              {eur(it.amount)}
-            </span>
-          </li>
-        ))}
-      </ul>
-      <p className="mt-2 text-[10.5px] text-ink-l3 dark:text-ink-3">
-        Includes upcoming recurring charges, statement due dates and scheduled card debits.
-        Remittances are excluded.
-      </p>
+      <div className="flex flex-wrap gap-3">
+        <Link className="btn-primary" to="/accounts">Set up accounts <IconArrow className="h-4 w-4" /></Link>
+        <Link className="btn-outline" to="/settings?view=backups">Backup &amp; restore</Link>
+      </div>
     </Panel>
-  );
-}
+  </>;
 
-const RANGE_LABELS = { month: 'This month', sixMonths: '6 months', allTime: 'All time' } as const;
-type RangeKey = keyof typeof RANGE_LABELS;
-
-function FlowStrip({ ov, range, setRange }: { ov: Overview; range: RangeKey; setRange: (r: RangeKey) => void }) {
-  const r = ov[range];
-  return (
-    <section className="card relative z-[1] p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <div className="microlabel">
-          Income &amp; spending
-          <span className="ml-2 tracking-normal text-ink-l3 dark:text-ink-3 [text-transform:none]">
-            {r.from === r.to ? formatMonth(r.from) : `${formatMonth(r.from)} – ${formatMonth(r.to)} · ${r.months} mo`}
-            {range === 'month' && ov.monthIsPartial && (
-              <span className="ml-1 text-brass-deep dark:text-brass">· so far (live)</span>
-            )}
-          </span>
-        </div>
-        <div role="tablist" aria-label="Range" className="inline-flex gap-0.5 rounded-lg border border-hairline-light2 p-0.5 dark:border-hairline-2">
-          {(Object.keys(RANGE_LABELS) as RangeKey[]).map((k) => (
-            <button
-              key={k}
-              role="tab"
-              aria-selected={range === k}
-              onClick={() => setRange(k)}
-              className={cx(
-                'rounded-md px-3 py-1 text-[11px] font-medium transition-colors',
-                range === k
-                  ? 'bg-brass-dim font-semibold text-brass-deep dark:text-brass'
-                  : 'text-ink-l2 hover:bg-surface-l3 dark:text-ink-2 dark:hover:bg-surface-2',
-              )}
-            >
-              {RANGE_LABELS[k]}
-            </button>
-          ))}
-        </div>
+  return <>
+    <PageHeader title="Dashboard" className="dashboard-head" actions={<>
+      {accounts.data && <Coverage accounts={accounts.data} />}
+      {accounts.data && categories.data && <QuickAdd accounts={accounts.data} categories={categories.data} onAdded={refresh} />}
+    </>} />
+    <div className="space-y-4">
+      {(accounts.error || categories.error) && <ErrorNote error={(accounts.error || categories.error)!} />}
+      {forecast.error ? <ErrorNote error={forecast.error} /> : forecast.data ?
+        <PlanOverview key={forecast.data.tracking.cardId + ':' + forecast.data.plan.first.month} source={forecast.data} />
+        : forecast.loading ? <Spinner label="Checking your spending plan…" />
+          : <Panel title="Spending plan" actions={<Link className="text-link" to="/forecast">View forecast <IconArrow /></Link>}>
+            <p className={muted}>Connect a checking account and a card in your local payday profile to see your spending limit here.</p>
+          </Panel>}
+      {dash.error && <ErrorNote error={dash.error} />}
+      {overview.error && <ErrorNote error={overview.error} />}
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1.48fr)_minmax(0,1fr)]">
+        {ov && data ? <CashFlow ov={ov} data={data} /> : (overview.loading || dash.loading) && <Spinner label="Loading cash flow…" />}
+        {upcoming.error ? <ErrorNote error={upcoming.error} /> : upcoming.data ? <UpcomingPanel items={upcoming.data} anchor={data?.recent[0]?.date} /> : <Spinner label="Loading payments…" />}
       </div>
-      <div className="mt-3 grid grid-cols-2 gap-y-3 md:grid-cols-4">
-        <StatCol label="Income" value={eur(r.income)} tone="pos" />
-        <StatCol label="Spending" value={eur(r.spending)} tone="neg" sub={r.months > 1 ? `avg ${eur(r.avgMonthlySpending)}/mo` : undefined} />
-        <StatCol label="Net saved" value={eur(r.net)} tone={r.net >= 0 ? 'pos' : 'neg'} sub={r.months > 1 ? `avg ${eur(r.avgMonthlyNet)}/mo` : undefined} />
-        <StatCol label="Savings rate" value={r.savingsRate === null ? '–' : pct(r.savingsRate)} tone="brass" bar={r.savingsRate} last />
-      </div>
-    </section>
-  );
-}
-
-function StatCol({
-  label,
-  value,
-  tone,
-  sub,
-  bar,
-  last,
-}: {
-  label: string;
-  value: string;
-  tone: 'pos' | 'neg' | 'brass';
-  sub?: string;
-  bar?: number | null;
-  last?: boolean;
-}) {
-  const toneClass =
-    tone === 'pos' ? 'text-pos-deep dark:text-pos' : tone === 'neg' ? 'text-neg-deep dark:text-neg' : 'text-brass-deep dark:text-brass';
-  return (
-    <div className={cx('py-0.5 odd:pr-2 even:pl-2 md:px-4 md:first:pl-0', !last && 'border-hairline-light odd:border-r dark:border-hairline md:border-r')}>
-      <div className="text-[11px] text-ink-l2 dark:text-ink-2">{label}</div>
-      <div className={cx('mt-1 text-[17px] font-semibold tabular-nums [overflow-wrap:anywhere] sm:text-[21px]', toneClass)}>{value}</div>
-      {bar != null && (
-        <div className="mt-1.5 h-[3px] w-full overflow-hidden rounded-full bg-surface-l3 dark:bg-surface-3">
-          <div className="h-full rounded-full bg-brass" style={{ width: `${Math.max(0, Math.min(1, bar)) * 100}%` }} />
-        </div>
-      )}
-      {sub && !bar && <div className="mt-1 text-[10.5px] text-ink-l3 dark:text-ink-3">{sub}</div>}
+      {data && <>
+        {detail.error && <ErrorNote error={detail.error} />}
+        <Breakdown data={month && detail.data?.month === month ? detail.data : data}
+          requested={month} busy={detail.loading} onMonth={m => setMonth(m === data.month ? undefined : m)} />
+        <RecentList recent={data.recent.slice(0, 8)} accountNames={names} />
+      </>}
+      {ov && <div className="kpi-band">
+        <KpiCard label="Owed on cards" value={eur(ov.owed_on_cards)} tone="warn"
+          sub={<>{cards || 'Posted balances'}{countdown && <span className="mt-1 block">{countdown}</span>}</>} />
+        <KpiCard label="Interest & fees paid" value={eur(ov.all_time_interest_and_fees)} sub="All time" />
+        <KpiCard label="External transfers" value={eur(ov.money_out)} sub="All time" />
+      </div>}
+      {runway.error && <ErrorNote error={runway.error} />}
+      <InsightPanel state={insights} title="Euro ledger insights" grouped={false} dense limit={6}
+        footer={<span className="flex flex-wrap gap-4">
+          <Link className="text-link" to="/trends">View trends →</Link>
+          <Link className="text-link" to="/reports">Reports →</Link>
+          <Link className="text-link" to="/india">Rupee ledger →</Link>
+        </span>} />
     </div>
-  );
+  </>;
 }
 
-function MonthCompare({ data }: { data: DashboardData }) {
-  const cur = data.this_month.spending;
-  const delta = (prev: number) => (prev > 0 ? (cur - prev) / prev : null);
-  const Chip = ({ label, d }: { label: string; d: number | null }) => {
-    if (d === null) return <span className="text-[11px] text-ink-l3 dark:text-ink-3">{label}: n/a</span>;
-    const up = d > 0;
-    return (
-      <span className={cx('text-[11px] font-medium', up ? 'text-neg-deep dark:text-neg' : 'text-pos-deep dark:text-pos')}>
-        {up ? '↑' : '↓'} {pct(Math.abs(d))} {label}
+function Coverage({ accounts }: { accounts: AccountWithBalance[] }) {
+  const [open, setOpen] = useState(false);
+  const today = todayISO();
+  const rows = accounts.filter(a => a.type !== 'external' && a.liquid === 1 && (!a.is_liability || a.balance < -0.005));
+  if (!rows.length) return null;
+  const through = rows.every(a => a.data_through) ? rows.map(a => a.data_through!).sort()[0] : null;
+  function age(date: string) { return Math.max(0, Math.floor((Date.parse(today) - Date.parse(date)) / 86_400_000)); }
+  return <>
+    <button className="btn-outline" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+      <IconCalendar className="h-4 w-4" />
+      <span className={cx((!through || age(through) > 14) && 'text-warn-deep dark:text-warn')}>
+        {through ? 'Through ' + displayDate(through, through.slice(0, 4) !== today.slice(0, 4)) : 'Check coverage'}
       </span>
-    );
-  };
-  return (
-    <div>
-      <div className="text-[26px] font-[650] tabular-nums tracking-[-0.02em] text-ink-l1 dark:text-ink-1">
-        {eur(cur)} <span className="text-sm font-normal text-ink-l3 dark:text-ink-3">spent</span>
+      <IconChevron className="h-4 w-4 rotate-90" />
+    </button>
+    <Modal open={open} onClose={() => setOpen(false)} title="Account coverage" wide>
+      <p className={cx('mb-4 text-sm', muted)}>Coverage uses the earliest confirmed date across liquid accounts and outstanding cards. A quiet account may have an older last transaction.</p>
+      <div className="record-list overflow-x-auto md:[container-type:normal]">
+        <table className="w-full" aria-label="Account coverage">
+          <thead><tr>{['Account', 'Last transaction', 'Confirmed through', 'Age'].map(text =>
+            <th key={text} className="th">{text}</th>)}</tr></thead>
+          <tbody>{rows.map(a => <tr key={a.id}>
+            <td className="td">{a.name}</td>
+            <td className="td" data-label="Last transaction">{a.last_txn_date ? displayDate(a.last_txn_date) : '—'}</td>
+            <td className="td" data-label="Confirmed through">{a.data_through ? displayDate(a.data_through) : 'Unconfirmed'}</td>
+            <td className="td" data-label="Age"><span className={cx(a.data_through && age(a.data_through) > 14 && 'text-warn-deep dark:text-warn')}>
+              {a.data_through ? age(a.data_through) + 'd' : '—'}
+            </span></td>
+          </tr>)}</tbody>
+        </table>
       </div>
-      <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
-        <Chip label={`vs ${formatMonth(data.prev_month.month)}`} d={delta(data.prev_month.spending)} />
-        <Chip label={`vs ${formatMonth(data.prev_year.month)}`} d={delta(data.prev_year.spending)} />
+      <Link to="/accounts" className="text-link mt-4">Review accounts <IconArrow /></Link>
+    </Modal>
+  </>;
+}
+
+const sources = { recurring: 'Recurring bill', statement: 'Card statement', sweep: 'Automatic card debit' };
+
+function UpcomingPanel({ items, anchor }: { items: UpcomingItem[]; anchor?: string }) {
+  const total = items.reduce((s, i) => s + i.amount, 0);
+  const [showAll, setShowAll] = useState(false);
+  return <section className="panel order-first flex flex-col xl:order-none">
+    <header className="mb-1 flex flex-wrap items-baseline justify-between gap-2">
+      <h2 className="section-title">Upcoming payments</h2>
+      <strong className="text-lg tracking-tight">{eur(total)}</strong>
+    </header>
+    <p className={cx('mb-1 text-xs', muted)}>35 days{anchor && ' from ' + displayDate(anchor, false)} · Excludes remittances</p>
+    {!items.length && <div className="my-auto py-4">
+      <EmptyState title="No payments scheduled" hint="Recurring bills, statements and card debits will appear here." />
+    </div>}
+    <ul tabIndex={showAll ? 0 : undefined} aria-label="Scheduled payments"
+      className={cx('divide-y divide-hairline-light dark:divide-hairline', showAll && 'max-h-80 overflow-y-auto pr-2')}>
+      {(showAll ? items : items.slice(0, 4)).map((item, i) =>
+        <li key={i} className="flex items-center gap-3 py-2.5">
+          <time dateTime={item.date} className={cx('flex w-12 shrink-0 flex-col items-center rounded-ctl border py-1 leading-tight', line)}>
+            <strong>{item.date.slice(8, 10)}</strong>
+            <span className={cx('text-[11px] uppercase', muted)}>{formatMonth(item.date.slice(0, 7)).slice(0, 3)}</span>
+          </time>
+          <div className="flex-1">
+            <div className="break-words font-medium">{item.label}</div>
+            <div className={cx('mt-0.5 text-xs', muted)}>{sources[item.source]}</div>
+          </div>
+          <span className="shrink-0 font-medium">{eur(item.amount)}</span>
+        </li>)}
+    </ul>
+    {items.length > 4 && <button className="text-link mt-auto self-start py-1 text-[13px]" aria-expanded={showAll} onClick={() => setShowAll(!showAll)}>
+      {showAll ? 'Show fewer' : 'Show all ' + items.length + ' payments'} <IconChevron className={cx('h-4 w-4', showAll ? '-rotate-90' : 'rotate-90')} />
+    </button>}
+  </section>;
+}
+
+const ranges = { month: 'Latest month', sixMonths: '6 months', allTime: 'All time' };
+const axis = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 0 });
+
+function CashFlow({ ov, data }: { ov: Overview; data: DashboardData }) {
+  const [range, setRange] = useState<keyof typeof ranges>('month');
+  const r = ov[range];
+  const partial = new Set(data.series.filter(point => point.partial).map(point => point.month));
+  const stats = [
+    { label: 'Income', value: eur(r.income), color: 'text-pos-deep dark:text-pos' },
+    { label: 'Spending', value: eur(r.spending), color: 'text-neg-deep dark:text-neg', avg: r.avgMonthlySpending },
+    { label: 'Net saved', value: eur(r.net), avg: r.avgMonthlyNet },
+    { label: 'Savings rate', value: pct(r.savingsRate) },
+  ];
+  return <section className="panel cash-flow">
+    <header className="flex flex-wrap items-center justify-between gap-2">
+      <h2 className="section-title">Cash flow</h2>
+      <div className="segments" role="group" aria-label="Cash flow totals">
+        {(Object.keys(ranges) as (keyof typeof ranges)[]).map(k =>
+          <button key={k} aria-pressed={range === k} onClick={() => setRange(k)}>
+            {k === 'month' && ov.month.to === todayISO().slice(0, 7) ? 'This month' : ranges[k]}
+          </button>)}
       </div>
-    </div>
-  );
+    </header>
+    <p className={cx('mt-1 text-xs', muted)}>
+      {formatMonth(r.from)}{r.from !== r.to && ' – ' + formatMonth(r.to)}
+      {range === 'month' && (ov.monthIsPartial || partial.has(r.to)) && ' · Partial'} · Excludes transfers
+    </p>
+    <dl className="flow-totals my-4 grid gap-y-3">
+      {stats.map(s => <div key={s.label}>
+        <dt className={cx('text-xs', muted)}>{s.label}</dt>
+        <dd className={cx('mt-0.5 text-lg font-semibold leading-tight tracking-tight [overflow-wrap:anywhere]', s.color)}>
+          {s.value}
+          {s.avg != null && r.months > 1 && <span className={cx('mt-1 block text-xs font-normal tracking-normal', muted)}>{eur(s.avg)}/mo</span>}
+        </dd>
+      </div>)}
+    </dl>
+    {!data.available_months.length ? <EmptyState title="No cash flow history yet" /> : <figure>
+      <div className={cx('mb-1 text-xs', muted)}>Last 12 months · {formatMonth(data.series[0].month)} – {formatMonth(data.series[data.series.length - 1].month)}</div>
+      <div className="h-[174px]" aria-hidden="true">
+        <ResponsiveContainer>
+          <ComposedChart data={data.series} margin={{ top: 8, right: 4, left: 0, bottom: 0 }} barGap={2} barCategoryGap="18%">
+            <CartesianGrid vertical={false} stroke={CHART.grid} />
+            <XAxis dataKey="month" tick={CHART_TICK} tickLine={false} axisLine={{ stroke: CHART.grid }}
+              tickFormatter={m => formatMonth(m).slice(0, 3) + (partial.has(m) ? '*' : '')} minTickGap={5} height={26} />
+            <YAxis tick={CHART_TICK} width={51} tickFormatter={v => axis.format(v)} axisLine={false} tickLine={false} />
+            <Tooltip formatter={euroTooltip} labelFormatter={m => formatMonth(m) + (partial.has(m) ? ' · Partial' : '')}
+              contentStyle={CHART_TOOLTIP} labelStyle={CHART_TOOLTIP_LABEL} cursor={{ fill: 'var(--soft)' }} />
+            <Bar dataKey="income" name="Income" fill={CHART.income} fillOpacity={0.88} radius={[2, 2, 0, 0]} isAnimationActive={false} />
+            <Bar dataKey="spending" name="Spending" fill={CHART.spending} fillOpacity={0.9} radius={[2, 2, 0, 0]} isAnimationActive={false} />
+            <Line dataKey="net" name="Net" type="linear" stroke={CHART.net} strokeWidth={2} dot={{ fill: CHART.net, r: 3 }} isAnimationActive={false} />
+          </ComposedChart>
+        </ResponsiveContainer>
+      </div>
+      <figcaption className={cx('mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs', muted)}>
+        <span className="flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-sm bg-[var(--income)]" />Income</span>
+        <span className="flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-sm bg-[var(--spending)]" />Spending</span>
+        <span className="flex items-center gap-1.5"><i className="h-0.5 w-4 bg-[var(--accent)]" />Net</span>
+        {!!partial.size && <span>* Partial</span>}
+        <Link className="text-link ml-auto" to="/forecast/history">Monthly history →</Link>
+      </figcaption>
+      <div className="sr-only"><table>
+        <caption>Monthly cash flow in euros</caption>
+        <thead><tr><th>Month</th><th>Income</th><th>Spending</th><th>Net</th></tr></thead>
+        <tbody>{data.series.map(m => <tr key={m.month}>
+          <th>{formatMonth(m.month)}{m.partial && ' · Partial'}</th><td>{eur(m.income)}</td><td>{eur(m.spending)}</td><td>{eur(m.net)}</td>
+        </tr>)}</tbody>
+      </table></div>
+    </figure>}
+  </section>;
+}
+
+function Breakdown({ data, requested, busy, onMonth }: {
+  data: DashboardData; requested?: string; busy: boolean; onMonth: (month: string) => void;
+}) {
+  const [all, setAll] = useState(false);
+  const spend = data.this_month.spending;
+  const rows = data.spending_by_category;
+  const basis = rows.reduce((total, row) => total + Math.max(0, row.amount), 0);
+  const partial = data.series.find(p => p.month === data.month)?.partial;
+  const months = [...new Set([...data.available_months, data.month])].sort();
+  const index = months.indexOf(requested ?? data.month);
+  const ready = !busy && (!requested || requested === data.month);
+  return <section className="panel" aria-busy={busy}>
+    <header className="mb-3 flex flex-wrap items-center gap-x-6 gap-y-3">
+      <h2 className="section-title">Spending breakdown</h2>
+      <div className={cx('flex items-center rounded-ctl border', line)}>
+        <button className="icon-btn" aria-label="Previous month" disabled={index <= 0} onClick={() => onMonth(months[index - 1])}>
+          <IconChevron className="h-4 w-4 rotate-180" />
+        </button>
+        <select className="cursor-pointer appearance-none bg-transparent px-2 py-2 text-center font-medium"
+          aria-label="Spending month" value={requested ?? data.month} onChange={e => onMonth(e.target.value)}>
+          {months.map(m => <option key={m} value={m}>{formatMonth(m)}</option>)}
+        </select>
+        <button className="icon-btn" aria-label="Next month" disabled={index < 0 || index === months.length - 1} onClick={() => onMonth(months[index + 1])}>
+          <IconChevron className="h-4 w-4" />
+        </button>
+      </div>
+      {ready && <div className="flex flex-wrap gap-4 sm:ml-auto">
+        <div>
+          <div className={cx('text-xs', muted)}>{partial ? 'Total · Partial' : 'Total spent'}</div>
+          <strong className="text-lg tracking-tight">{eur(spend)}</strong>
+        </div>
+        {[data.prev_month, data.prev_year].map(prev => {
+          const delta = prev.spending > 0 ? (spend - prev.spending) / prev.spending : null;
+          return <div key={prev.month} className={cx('border-l pl-4', line)}>
+            <div className={cx('text-xs', muted)}>vs {formatMonth(prev.month)}</div>
+            <strong className={cx('text-lg tracking-tight', delta && delta > 0 ? 'text-neg-deep dark:text-neg' : delta && delta < 0 ? 'text-pos-deep dark:text-pos' : muted)}>
+              {delta && delta > 0 ? '+' : ''}{pct(delta)}
+            </strong>
+          </div>;
+        })}
+      </div>}
+    </header>
+    {!ready ? busy && <Spinner label="Loading spending…" /> : rows.length === 0 ? <EmptyState title="No net spending for this month" /> : <>
+      <table className="w-full table-fixed">
+        <thead><tr className={cx('border-y', line)}>
+          <th className="th w-[42%] pl-0 sm:w-[32%]">Category</th>
+          <th className="th w-[36%] px-0 text-right sm:w-[23%]">Spent</th>
+          <th className="th pr-0 text-right">Share</th>
+        </tr></thead>
+        <tbody>
+          {(all ? rows : rows.slice(0, 6)).map(c => {
+            const ratio = c.amount > 0 && basis > 0 ? c.amount / basis : 0;
+            return <tr className="tr-hover" key={c.category}>
+              <th className="py-2.5 pr-1 text-left font-medium [overflow-wrap:anywhere]">
+                <Link className="hover:underline" to={'/transactions?type=expense&month=' + data.month + '&category=' + encodeURIComponent(c.category)}>{c.category}</Link>
+              </th>
+              <td className={cx('text-right text-[13px] font-medium sm:text-sm', c.amount < 0 && 'text-pos-deep dark:text-pos')}>{eur(c.amount)}</td>
+              <td><div className="flex items-center justify-end gap-3 sm:pl-10">
+                <div className="hidden h-2 flex-1 overflow-hidden rounded-sm bg-surface-l3 dark:bg-surface-3 sm:block">
+                  <div className="h-full rounded-sm bg-neg-deep dark:bg-neg" style={{ width: ratio * 100 + '%' }} />
+                </div>
+                <span className={cx('w-16 text-right text-xs sm:text-[13px]', muted)}>{c.amount < 0 ? 'Refund' : pct(ratio)}</span>
+              </div></td>
+            </tr>;
+          })}
+        </tbody>
+      </table>
+      {rows.some(r => r.amount < 0) && <p className={cx('my-2 text-xs', muted)}>Net refunds reduce the total. Shares use categories with positive spending.</p>}
+      <div className="flex flex-wrap justify-between gap-3">
+        {rows.length > 6 && <button className="text-link py-2 text-[13px]" aria-expanded={all} onClick={() => setAll(!all)}>
+          {all ? 'Show fewer' : 'All ' + rows.length + ' categories'} <IconChevron className={cx('h-4 w-4', all ? '-rotate-90' : 'rotate-90')} />
+        </button>}
+        <Link className="text-link ml-auto py-2 text-[13px]" to={'/transactions?month=' + data.month + '&type=expense'}>
+          View expenses <IconArrow className="h-4 w-4" />
+        </Link>
+      </div>
+    </>}
+    {ready && <details className={cx('mt-2 border-t pt-3', line)}>
+      <summary className="py-1 font-medium">Biggest expenses and top merchants</summary>
+      <div className="mt-4 grid gap-6 sm:grid-cols-2">
+        <div>
+          <h3 className="microlabel mb-2">Biggest expenses</h3>
+          {!data.top_expenses.length && <p className={muted}>No expenses this month.</p>}
+          <ul className="space-y-2">{data.top_expenses.map(t =>
+            <li key={t.id} className="flex justify-between gap-2 text-[13px]">
+              <span className="break-words [overflow-wrap:anywhere]">{t.description || t.category || '—'}</span>
+              <Money value={t.amount} className="shrink-0" />
+            </li>)}
+          </ul>
+        </div>
+        <div>
+          <h3 className="microlabel mb-2">Top merchants</h3>
+          {!data.top_merchants.length && <p className={muted}>No merchants this month.</p>}
+          <ul className="space-y-2">{data.top_merchants.map(m =>
+            <li key={m.merchant} className="flex justify-between gap-2 text-[13px]">
+              <span className="break-words [overflow-wrap:anywhere]">{m.merchant} <span className={muted}>×{m.count}</span></span>
+              <span className="shrink-0">{eur(m.amount)}</span>
+            </li>)}
+          </ul>
+        </div>
+      </div>
+    </details>}
+  </section>;
 }
 
 function RecentList({ recent, accountNames }: { recent: Transaction[]; accountNames: ReadonlyMap<number, string> }) {
-  return (
-    <ul className="space-y-0.5">
-      {recent.map((t) => {
-        const badge = TYPE_BADGE[t.type];
-        const desc = t.description || t.category || '—';
-        const acct = accountNames.get(t.account_id) ?? `Account ${t.account_id}`;
-        return (
-          <li key={t.id} className="flex items-center gap-3 rounded-ctl px-1.5 py-1.5 tr-hover">
-            <span className="w-[52px] shrink-0 font-mono text-[10px] text-ink-l3 dark:text-ink-3">{formatDate(t.date).slice(0, 5)}</span>
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2">
-                <span className="truncate text-[12.5px] text-ink-l1 dark:text-ink-1">{desc}</span>
-                {t.type === 'transfer' && (
-                  <span className="shrink-0 font-mono text-[9px] uppercase tracking-[0.1em] text-trf-deep dark:text-trf">TRF</span>
-                )}
-              </div>
-              <div className="mt-0.5 truncate text-[10.5px] text-ink-l3 dark:text-ink-3">{acct}</div>
-            </div>
-            <div className="hidden shrink-0 sm:block">
-              <Badge tone={badge.tone}>{badge.label}</Badge>
-            </div>
-            <div className="w-24 shrink-0 text-right">
-              <Money value={t.amount} />
-            </div>
-          </li>
-        );
-      })}
+  return <Panel title="Recent activity" actions={<Link className="text-link text-[13px]" to="/transactions">All transactions <IconArrow className="h-4 w-4" /></Link>}>
+    {!recent.length && <EmptyState title="No recent transactions" />}
+    <ul className="divide-y divide-hairline-light dark:divide-hairline">
+      {recent.map(t => <li key={t.id} className="flex items-center gap-3 py-3 text-[13px] sm:gap-6">
+        <time dateTime={t.date} className={cx('hidden w-24 sm:block', muted)}>{displayDate(t.date)}</time>
+        <div className="flex-1">
+          <div className="truncate font-medium">{t.description || t.category || '—'}</div>
+          <span className={cx('text-xs sm:hidden', muted)}>{displayDate(t.date, false)} · {accountNames.get(t.account_id) ?? 'Account ' + t.account_id}</span>
+        </div>
+        <span className={cx('hidden w-[22%] truncate sm:block', muted)}>{accountNames.get(t.account_id) ?? 'Account ' + t.account_id}</span>
+        <span className={cx('hidden w-[18%] truncate md:block', muted)}>{t.type === 'transfer' ? 'Transfer' : t.category || 'Uncategorized'}</span>
+        <div className="shrink-0 text-right font-medium sm:w-28">
+          {t.type === 'transfer' ? <span className="text-trf-deep dark:text-trf">{eur(t.amount)}</span> : <Money value={t.amount} />}
+        </div>
+      </li>)}
     </ul>
-  );
+  </Panel>;
 }

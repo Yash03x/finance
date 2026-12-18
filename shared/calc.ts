@@ -33,6 +33,12 @@ export function sum(nums: number[]): number {
   return round2(nums.reduce((a, b) => a + b, 0));
 }
 
+/** Use only for trip reporting. Account balances always use the bank amount. */
+export function tripAmount(t: Pick<Transaction, 'amount' | 'trip_id' | 'trip_amount' | 'trip_splits'>, tripId = t.trip_id): number {
+  if (t.trip_splits?.length) return t.trip_splits.find(part => part.trip_id === tripId)?.amount ?? 0;
+  return t.trip_id === tripId ? t.trip_amount ?? t.amount : 0;
+}
+
 export function monthKey(isoDate: string): string {
   return isoDate.slice(0, 7); // YYYY-MM
 }

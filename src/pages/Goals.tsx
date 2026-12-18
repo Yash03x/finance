@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { ChangeEvent, ReactNode } from 'react';
 import type { GoalDerived } from '../../shared/types';
 import { api, useApi, useAction } from '../api/client';
-import { Panel, PageHeader, Money, Badge, Field, Spinner, ErrorNote, EmptyState } from '../components/ui';
+import { PageHeader, Badge, Field, Spinner, ErrorNote, EmptyState } from '../components/ui';
 import { Modal } from '../components/Modal';
 import { IconPlus } from '../components/icons';
 import { eur, formatDate, cx } from '../lib/format';
@@ -65,7 +65,7 @@ function ProgressBar({ progress }: { progress: number }) {
 function Stat({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div>
-      <div className="microlabel">{label}</div>
+      <div className="text-[13px] text-ink-l2 dark:text-ink-2">{label}</div>
       <div className="mt-0.5 text-sm font-medium tabular-nums text-ink-l1 dark:text-ink-1">{children}</div>
     </div>
   );
@@ -85,30 +85,30 @@ function GoalCard({
   const done = goal.progress >= 1;
   const pctLabel = `${Math.round(goal.progress * 100)}%`;
   return (
-    <div className="card flex flex-col p-4">
+    <div className="panel flex flex-col">
       <div className="flex items-start justify-between gap-2">
-        <h3 className="font-semibold text-ink-l1 dark:text-ink-1">{goal.name}</h3>
+        <h2 className="section-title">{goal.name}</h2>
         {done ? <Badge tone="green">Reached</Badge> : <Badge tone="indigo">{pctLabel}</Badge>}
       </div>
 
-      <p className="mt-1 text-sm tabular-nums text-ink-l2 dark:text-ink-2">
-        {eur(goal.saved)} of {eur(goal.target)}
+      <p className="mt-3 text-sm tabular-nums text-ink-l2 dark:text-ink-2">
+        <strong className="mr-1 text-[24px] tracking-tight text-ink-l1 dark:text-ink-1">{eur(goal.saved)}</strong> of {eur(goal.target)}
       </p>
 
       <ProgressBar progress={goal.progress} />
 
-      <div className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3">
+      <div className="mt-5 grid grid-cols-2 gap-x-4 gap-y-4 pb-5">
         <Stat label="Remaining">
-          <Money value={goal.remaining} />
+          {eur(goal.remaining)}
         </Stat>
         <Stat label="Monthly">{eur(goal.monthly_contribution)}</Stat>
         <Stat label="Months to goal">{goal.months_to_goal ?? '–'}</Stat>
         <Stat label="Est. completion">{goal.est_completion ? formatDate(goal.est_completion) : '–'}</Stat>
       </div>
 
-      {goal.notes && <p className="mt-3 text-xs text-ink-l3 dark:text-ink-3">{goal.notes}</p>}
+      {goal.notes && <p className="mb-4 text-[13px] text-ink-l2 dark:text-ink-2 [overflow-wrap:anywhere]">{goal.notes}</p>}
 
-      <div className="mt-4 flex items-center gap-2 border-t border-hairline-light pt-3 dark:border-hairline">
+      <div className="mt-auto flex items-center justify-between gap-2 border-t border-hairline-light pt-3 dark:border-hairline">
         <button className="btn-outline px-3 py-1.5 text-sm" onClick={onEdit}>
           Edit
         </button>
@@ -125,6 +125,8 @@ function GoalCard({
 export default function Goals() {
   const { data: goals, loading, error, refetch } = useApi(() => api.goals.list(), []);
 
+  const [status, setStatus] = useState('All goals');
+  const visible = goals?.filter(g => status === 'All goals' || (status === 'Reached' ? g.progress >= 1 : g.progress < 1));
   const [editing, setEditing] = useState<GoalDerived | null>(null);
   const [creating, setCreating] = useState(false);
   const [form, setForm] = useState<GoalForm>(emptyForm);
@@ -182,7 +184,7 @@ export default function Goals() {
     <div>
       <PageHeader
         title="Goals"
-        subtitle="Track savings targets and projected completion."
+        subtitle="Estimated dates assume you keep saving the monthly amount."
         actions={
           <button className="btn-primary inline-flex items-center gap-1.5" onClick={openCreate}>
             <IconPlus className="h-4 w-4" />
@@ -191,21 +193,25 @@ export default function Goals() {
         }
       />
 
-      <Panel>
+      {!!goals?.length && <div className="tab-strip mb-4" role="group" aria-label="Goal status">
+        {['All goals', 'In progress', 'Reached'].map(label =>
+          <button key={label} className="tab-link" aria-pressed={status === label} onClick={() => setStatus(label)}>{label}</button>)}
+      </div>}
         {loading ? (
           <Spinner label="Loading goals…" />
         ) : error ? (
           <ErrorNote error={error} />
         ) : !goals || goals.length === 0 ? (
           <EmptyState title="No goals yet" hint="Add a savings target to start tracking progress." />
+        ) : !visible?.length ? (
+          <EmptyState title={status === 'Reached' ? 'No goals reached yet' : 'No goals in progress'} />
         ) : (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {goals.map((g) => (
+          <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
+            {visible.map((g) => (
               <GoalCard key={g.id} goal={g} onEdit={() => openEdit(g)} onDelete={() => setDeleting(g)} />
             ))}
           </div>
         )}
-      </Panel>
 
       {/* Create / edit modal */}
       <Modal open={modalOpen} onClose={closeModal} title={editing ? 'Edit goal' : 'Add goal'}>

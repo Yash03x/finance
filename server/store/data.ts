@@ -133,6 +133,7 @@ const ALL_TABLES = [
   'accounts',
   'trips',
   'transactions',
+  'trip_splits',
   'categories',
   'fx_rates',
   'card_statements',

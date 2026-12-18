@@ -68,7 +68,17 @@ export function getTransactions(db: Db, f: TxnFilters = {}): Transaction[] {
     'SELECT * FROM transactions' +
     (where.length ? ` WHERE ${where.join(' AND ')}` : '') +
     ' ORDER BY date DESC, id DESC';
-  return db.prepare(sql).all(...params) as Transaction[];
+  const rows = db.prepare(sql).all(...params) as Transaction[];
+  // Keep the source row unique, including for balances and monthly totals.
+  const parts = db.prepare('SELECT * FROM trip_splits ORDER BY transaction_id, trip_id').all();
+  if (parts.length) {
+    const sources = new Map(rows.map(t => [t.id, t]));
+    for (const { transaction_id, trip_id, amount } of parts) {
+      const source = sources.get(transaction_id);
+      if (source) (source.trip_splits ??= []).push({ trip_id, amount });
+    }
+  }
+  return rows;
 }
 
 // ---- Bulk-id guard ---------------------------------------------------------

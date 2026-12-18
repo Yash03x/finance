@@ -17,9 +17,14 @@ import type { YearSummary, FinancingCosts, FriendLedgerRow, CombinedSpending } f
 import { Panel, PageHeader, KpiCard, Spinner, ErrorNote, EmptyState } from '../components/ui';
 import { InsightPanel } from '../components/Insights';
 import { eur, inr, num, formatMonth, formatDate, cx } from '../lib/format';
-import { CHART_TOOLTIP, MONTHLY_EUR_TOOLTIP, PALETTE, REPORT_AXIS, REPORT_GRID } from '../lib/chartTheme';
+import { useViews } from '../components/Views';
+import { IconChevron } from '../components/icons';
+import { CHART, CHART_TOOLTIP, MONTHLY_EUR_TOOLTIP, PALETTE, REPORT_AXIS, REPORT_GRID } from '../lib/chartTheme';
 
 export default function Reports() {
+  const { view, navigation } = useViews('Reports', {
+    monthly: 'Monthly spending', yearly: 'Yearly & cash flow', financing: 'Financing', shared: 'Shared expenses',
+  });
   const yearlyQ = useApi(() => api.yearly(), []);
   const cashflowQ = useApi(() => api.cashflow(), []);
   const financingQ = useApi(() => api.financingCosts(), []);
@@ -44,133 +49,141 @@ export default function Reports() {
 
   return (
     <div>
-      <PageHeader title="Reports" subtitle="Year-by-year totals for tax/records, and where your money flows." />
+      <PageHeader title="Reports" subtitle="Compare spending across both ledgers or export your yearly totals." />
+      {navigation}
 
-      <div className="mb-4">
+      {view === 'monthly' && <div>
         {combinedQ.loading && !combinedQ.data ? (
-          <Panel title="Total monthly spending — Germany + India"><Spinner /></Panel>
+          <Panel title="Monthly spending in euros"><Spinner /></Panel>
         ) : combinedQ.error ? (
-          <Panel title="Total monthly spending — Germany + India"><ErrorNote error={combinedQ.error} /></Panel>
+          <Panel title="Monthly spending in euros"><ErrorNote error={combinedQ.error} /></Panel>
         ) : combinedQ.data ? (
           <CombinedPanel d={combinedQ.data} />
         ) : null}
-      </div>
+      </div>}
 
-      <Panel
-        title="Yearly summary"
-        actions={
-          yearlyQ.data && yearlyQ.data.length > 0 ? (
-            <button className="btn-outline text-xs" onClick={() => downloadCsv(yearlyQ.data!)}>
-              Export CSV
-            </button>
-          ) : undefined
-        }
-      >
-        {yearlyQ.loading && !yearlyQ.data ? (
-          <Spinner />
-        ) : yearlyQ.error ? (
-          <ErrorNote error={yearlyQ.error} />
-        ) : yearlyQ.data && yearlyQ.data.length > 0 ? (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[720px]">
-              <thead>
-                <tr>
-                  <th className="th">Year</th>
-                  <th className="th text-right">Income</th>
-                  <th className="th text-right">Spending</th>
-                  <th className="th text-right">Net</th>
-                  <th className="th text-right">Sent to India</th>
-                  <th className="th text-right">INR received</th>
-                  <th className="th text-right">Blended</th>
-                  <th className="th text-right">Interest + fees</th>
-                </tr>
-              </thead>
-              <tbody>
-                {yearlyQ.data.map((y) => (
-                  <Fragment key={y.year}>
-                    <tr
-                      className="cursor-pointer border-b border-hairline-light hover:bg-surface-l3 dark:border-hairline dark:hover:bg-surface-2"
-                      onClick={() => setOpenYear(openYear === y.year ? null : y.year)}
-                    >
-                      <td className="td font-semibold">{y.year}</td>
-                      <td className="td text-right tabular-nums text-pos-deep dark:text-pos">{eur(y.income)}</td>
-                      <td className="td text-right tabular-nums text-neg-deep dark:text-neg">{eur(y.spending)}</td>
-                      <td className={cx('td text-right font-medium tabular-nums', y.net >= 0 ? 'text-pos-deep dark:text-pos' : 'text-neg-deep dark:text-neg')}>{eur(y.net)}</td>
-                      <td className="td text-right tabular-nums">{eur(y.eur_sent_india)}</td>
-                      <td className="td text-right tabular-nums">{inr(y.inr_received)}</td>
-                      <td className="td text-right tabular-nums text-ink-l2 dark:text-ink-2">{y.blended_rate != null ? num(y.blended_rate, 2) : '–'}</td>
-                      <td className="td text-right tabular-nums text-ink-l2 dark:text-ink-2">{eur(y.interest_fees)}</td>
-                    </tr>
-                    {openYear === y.year && (
-                      <tr>
-                        <td colSpan={8} className="bg-surface-l3/60 px-3 py-2 dark:bg-surface-2">
-                          <div className="flex flex-wrap gap-2">
-                            {y.by_category.map((c) => (
-                              <span key={c.category} className="badge bg-surface-l3 text-ink-l2 dark:bg-surface-3 dark:text-ink-2">
-                                {c.category} · {eur(c.amount)}
-                              </span>
-                            ))}
-                          </div>
+      {view === 'yearly' && <>
+        <Panel
+          title="Yearly summary"
+          actions={
+            yearlyQ.data && yearlyQ.data.length > 0 ? (
+              <button className="btn-outline" onClick={() => downloadCsv(yearlyQ.data!)}>
+                Export CSV
+              </button>
+            ) : undefined
+          }
+        >
+          {yearlyQ.loading && !yearlyQ.data ? (
+            <Spinner />
+          ) : yearlyQ.error ? (
+            <ErrorNote error={yearlyQ.error} />
+          ) : yearlyQ.data && yearlyQ.data.length > 0 ? (
+            <div className="record-list">
+              <table className="w-full">
+                <thead>
+                  <tr>
+                    <th className="th">Year</th>
+                    <th className="th text-right">Income</th>
+                    <th className="th text-right">Spending</th>
+                    <th className="th text-right">Net</th>
+                    <th className="th text-right">Sent to India</th>
+                    <th className="th text-right">INR received</th>
+                    <th className="th text-right">Blended</th>
+                    <th className="th text-right">Interest + fees</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {yearlyQ.data.map((y) => (
+                    <Fragment key={y.year}>
+                      <tr
+                        className="cursor-pointer border-b border-hairline-light hover:bg-surface-l3 dark:border-hairline dark:hover:bg-surface-2"
+                        onClick={() => setOpenYear(openYear === y.year ? null : y.year)}
+                      >
+                        <td className="td">
+                          <button className="inline-flex min-h-8 items-center gap-1 font-semibold text-[var(--accent)]"
+                            aria-label={`Spending breakdown for ${y.year}`} aria-expanded={openYear === y.year}
+                            onClick={event => { event.stopPropagation(); setOpenYear(openYear === y.year ? null : y.year); }}>
+                            <IconChevron className={cx('h-4 w-4', openYear === y.year && 'rotate-90')} />{y.year}
+                          </button>
                         </td>
+                        <td data-label="Income" className="td text-right tabular-nums text-pos-deep dark:text-pos">{eur(y.income)}</td>
+                        <td data-label="Spending" className="td text-right tabular-nums text-neg-deep dark:text-neg">{eur(y.spending)}</td>
+                        <td data-label="Net" className={cx('td text-right font-medium tabular-nums', y.net >= 0 ? 'text-pos-deep dark:text-pos' : 'text-neg-deep dark:text-neg')}>{eur(y.net)}</td>
+                        <td data-label="Sent to India" className="td text-right tabular-nums">{eur(y.eur_sent_india)}</td>
+                        <td data-label="INR received" className="td text-right tabular-nums">{inr(y.inr_received)}</td>
+                        <td data-label="Blended rate" className="td text-right tabular-nums text-ink-l2 dark:text-ink-2">{y.blended_rate != null ? num(y.blended_rate, 2) : '–'}</td>
+                        <td data-label="Interest & fees" className="td text-right tabular-nums text-ink-l2 dark:text-ink-2">{eur(y.interest_fees)}</td>
                       </tr>
-                    )}
-                  </Fragment>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <EmptyState title="No data yet" />
-        )}
-      </Panel>
-
-      <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-2">
-        <Panel title="Cashflow — money in vs out by month">
-          {cashflowQ.data && cashflowQ.data.flow.length > 0 ? (
-            <ResponsiveContainer width="100%" height={300}>
-              <BarChart data={cashflowQ.data.flow} margin={{ top: 8, right: 8, left: 8, bottom: 0 }}>
-                <CartesianGrid {...REPORT_GRID} vertical={false} />
-                <XAxis dataKey="month" tickFormatter={formatMonth} {...REPORT_AXIS} />
-                <YAxis tickFormatter={eur} width={70} {...REPORT_AXIS} />
-                <Tooltip {...MONTHLY_EUR_TOOLTIP} />
-                <Legend wrapperStyle={{ fontSize: 12 }} />
-                <Bar dataKey="inflow" name="In" fill="#5BC98A" fillOpacity={0.85} radius={[2, 2, 0, 0]}  isAnimationActive={false}/>
-                <Bar dataKey="outflow" name="Out (spending)" fill="#E36B62" fillOpacity={0.85} radius={[2, 2, 0, 0]}  isAnimationActive={false}/>
-                <Bar dataKey="india" name="To India" fill="#A79BE0" radius={[2, 2, 0, 0]}  isAnimationActive={false}/>
-              </BarChart>
-            </ResponsiveContainer>
+                      {openYear === y.year && (
+                        <tr>
+                          <td colSpan={8} className="bg-surface-l3/60 px-3 py-2 dark:bg-surface-2">
+                            <div className="flex flex-wrap gap-2">
+                              {y.by_category.map((c) => (
+                                <span key={c.category} className="badge bg-surface-l3 text-ink-l2 dark:bg-surface-3 dark:text-ink-2">
+                                  {c.category} · {eur(c.amount)}
+                                </span>
+                              ))}
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           ) : (
-            <EmptyState title="No cashflow yet" />
+            <EmptyState title="No data yet" />
           )}
         </Panel>
 
-        <Panel title="Where income goes">
-          {cashflowQ.data && cashflowQ.data.sankey.links.length > 0 ? (
-            <>
+        <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-2">
+          <Panel title="Monthly cash flow">
+            {cashflowQ.error ? <ErrorNote error={cashflowQ.error} /> : cashflowQ.loading ? <Spinner /> : cashflowQ.data && cashflowQ.data.flow.length > 0 ? (
               <ResponsiveContainer width="100%" height={300}>
-                <Sankey
-                  data={cashflowQ.data.sankey}
-                  nodePadding={16}
-                  margin={{ top: 8, right: 90, bottom: 8, left: 8 }}
-                  link={<SankeyLink nodes={cashflowQ.data.sankey.nodes} />}
-                  node={<SankeyNode />}
-                >
-                  <Tooltip formatter={(v) => eur(Number(v))} contentStyle={CHART_TOOLTIP} />
-                </Sankey>
+                <BarChart accessibilityLayer data={cashflowQ.data.flow} margin={{ top: 8, right: 8, left: 8, bottom: 0 }}>
+                  <CartesianGrid {...REPORT_GRID} vertical={false} />
+                  <XAxis dataKey="month" tickFormatter={formatMonth} {...REPORT_AXIS} />
+                  <YAxis tickFormatter={eur} width={80} {...REPORT_AXIS} />
+                  <Tooltip {...MONTHLY_EUR_TOOLTIP} />
+                  <Legend wrapperStyle={{ fontSize: 12 }} />
+                  <Bar dataKey="inflow" name="In" fill={CHART.pos} fillOpacity={0.85} radius={[2, 2, 0, 0]} isAnimationActive={false} />
+                  <Bar dataKey="outflow" name="Out (spending)" fill={CHART.neg} fillOpacity={0.85} radius={[2, 2, 0, 0]} isAnimationActive={false} />
+                  <Bar dataKey="india" name="To India" fill={CHART.transfer} radius={[2, 2, 0, 0]} isAnimationActive={false} />
+                </BarChart>
               </ResponsiveContainer>
-              <p className="mt-2 text-xs text-ink-l3 dark:text-ink-3">
-                Income {eur(cashflowQ.data.totals.income)} → spending {eur(cashflowQ.data.totals.spending)}, to India{' '}
-                {eur(cashflowQ.data.totals.india)}, saved {eur(cashflowQ.data.totals.saved)} (through{' '}
-                {cashflowQ.data.completeThrough ? formatMonth(cashflowQ.data.completeThrough) : 'now'}).
-              </p>
-            </>
-          ) : (
-            <EmptyState title="Not enough data for a flow chart" />
-          )}
-        </Panel>
-      </div>
+            ) : (
+              <EmptyState title="No cash flow yet" />
+            )}
+          </Panel>
 
-      <div className="mt-4">
+          <Panel title="Where income goes">
+            {cashflowQ.error ? <ErrorNote error={cashflowQ.error} /> : cashflowQ.loading ? <Spinner /> : cashflowQ.data && cashflowQ.data.sankey.links.length > 0 ? (
+              <>
+                <ResponsiveContainer width="100%" height={300}>
+                  <Sankey
+                    data={cashflowQ.data.sankey}
+                    nodePadding={16}
+                    margin={{ top: 8, right: 124, bottom: 8, left: 8 }}
+                    link={<SankeyLink nodes={cashflowQ.data.sankey.nodes} />}
+                    node={<SankeyNode />}
+                  >
+                    <Tooltip formatter={(v) => eur(Number(v))} contentStyle={CHART_TOOLTIP} />
+                  </Sankey>
+                </ResponsiveContainer>
+                <p className="mt-2 text-xs text-ink-l3 dark:text-ink-3">
+                  Income {eur(cashflowQ.data.totals.income)} → spending {eur(cashflowQ.data.totals.spending)}, to India{' '}
+                  {eur(cashflowQ.data.totals.india)}, saved {eur(cashflowQ.data.totals.saved)} (through{' '}
+                  {cashflowQ.data.completeThrough ? formatMonth(cashflowQ.data.completeThrough) : 'now'}).
+                </p>
+              </>
+            ) : (
+              <EmptyState title="Not enough data for a flow chart" />
+            )}
+          </Panel>
+        </div>
+      </>}
+      {view === 'financing' && <>
         <Panel title="Cost of financing">
           {financingQ.loading && !financingQ.data ? (
             <Spinner />
@@ -182,34 +195,29 @@ export default function Reports() {
             <EmptyState title="No financing costs yet" />
           )}
         </Panel>
-      </div>
 
-      {/* Reads on from the financing chart: what the ledger is committed to, and
-          what shape the money has once the bills are paid. */}
-      <div className="mt-4 empty:hidden">
-        <InsightPanel
-          state={insightsQ}
-          title="Commitments & shape — what the numbers say"
-          groups={['commitment', 'shape']}
-        />
-      </div>
-
-      <div className="mt-4">
-        <Panel title="Shared expenses">
-          {friendsQ.loading && !friendsQ.data ? (
-            <Spinner />
-          ) : friendsQ.error ? (
-            <ErrorNote error={friendsQ.error} />
-          ) : friendsQ.data && friendsQ.data.length > 0 ? (
-            <FriendLedger rows={friendsQ.data} />
-          ) : (
-            <EmptyState
-              title="No shared expenses yet"
-              hint="Categorize transactions as 'Friend spend (fronted)' or 'Reimbursement' to build the ledger."
-            />
-          )}
-        </Panel>
-      </div>
+        <div className="mt-4 empty:hidden">
+          <InsightPanel
+            state={insightsQ}
+            title="Spending and commitments"
+            groups={['commitment', 'shape']}
+          />
+        </div>
+      </>}
+      {view === 'shared' && <Panel title="Shared expenses">
+        {friendsQ.loading && !friendsQ.data ? (
+          <Spinner />
+        ) : friendsQ.error ? (
+          <ErrorNote error={friendsQ.error} />
+        ) : friendsQ.data && friendsQ.data.length > 0 ? (
+          <FriendLedger rows={friendsQ.data} />
+        ) : (
+          <EmptyState
+            title="No shared expenses yet"
+            hint="Categorize transactions as 'Friend spend (fronted)' or 'Reimbursement' to build the ledger."
+          />
+        )}
+      </Panel>}
     </div>
   );
 }
@@ -241,9 +249,9 @@ function FinancingPanel({ fc }: { fc: FinancingCosts }) {
 
   return (
     <>
-      <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div className="kpi-band mb-4">
         <KpiCard
-          label="All-time cost of financing"
+          label="Financing costs to date"
           value={eur(totals.all)}
           tone="neg"
           sub={`interest ${eur(totals.interest)} · card fees ${eur(totals.cardFees)} · remittance fees ${eur(totals.remitFees)}`}
@@ -261,15 +269,15 @@ function FinancingPanel({ fc }: { fc: FinancingCosts }) {
         />
       </div>
       <ResponsiveContainer width="100%" height={280}>
-        <BarChart data={rows} margin={{ top: 8, right: 8, left: 8, bottom: 0 }}>
+        <BarChart accessibilityLayer data={rows} margin={{ top: 8, right: 8, left: 8, bottom: 0 }}>
           <CartesianGrid {...REPORT_GRID} vertical={false} />
           <XAxis dataKey="month" tickFormatter={formatMonth} {...REPORT_AXIS} />
-          <YAxis tickFormatter={eur} width={70} {...REPORT_AXIS} />
+          <YAxis tickFormatter={eur} width={80} {...REPORT_AXIS} />
           <Tooltip {...MONTHLY_EUR_TOOLTIP} />
           <Legend wrapperStyle={{ fontSize: 12 }} />
-          <Bar dataKey="interest" name="Interest" stackId="fin" fill={PALETTE[2]}  isAnimationActive={false}/>
-          <Bar dataKey="cardFees" name="Bank/card fees" stackId="fin" fill={PALETTE[0]}  isAnimationActive={false}/>
-          <Bar dataKey="remitFees" name="Remittance fees" stackId="fin" fill={PALETTE[3]} radius={[2, 2, 0, 0]}  isAnimationActive={false}/>
+          <Bar dataKey="interest" name="Interest" stackId="fin" fill={PALETTE[2]} isAnimationActive={false} />
+          <Bar dataKey="cardFees" name="Bank/card fees" stackId="fin" fill={PALETTE[0]} isAnimationActive={false} />
+          <Bar dataKey="remitFees" name="Remittance fees" stackId="fin" fill={PALETTE[3]} radius={[2, 2, 0, 0]} isAnimationActive={false} />
         </BarChart>
       </ResponsiveContainer>
       {prevAvg !== null && (
@@ -287,11 +295,11 @@ function FriendLedger({ rows }: { rows: FriendLedgerRow[] }) {
   const totalNet = rows.reduce((s, r) => s + r.net, 0);
   return (
     <>
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[640px]">
+      <div className="record-list">
+        <table className="w-full">
           <thead>
             <tr>
-              <th className="th">Counterparty</th>
+              <th className="th">Person</th>
               <th className="th text-right">Fronted</th>
               <th className="th text-right">Repaid</th>
               <th className="th text-right">Net</th>
@@ -303,11 +311,11 @@ function FriendLedger({ rows }: { rows: FriendLedgerRow[] }) {
               <tr key={r.counterparty} className="border-b border-hairline-light last:border-0 dark:border-hairline">
                 <td className="td font-medium">
                   {r.counterparty}{' '}
-                  <span className="text-[10.5px] font-normal text-ink-l3 dark:text-ink-3">· {r.txnCount} txn{r.txnCount === 1 ? '' : 's'}</span>
+                  <span className="text-xs font-normal text-ink-l3 dark:text-ink-3">· {r.txnCount} txn{r.txnCount === 1 ? '' : 's'}</span>
                 </td>
-                <td className="td text-right tabular-nums text-ink-l2 dark:text-ink-2">{eur(Math.abs(r.fronted))}</td>
-                <td className="td text-right tabular-nums text-ink-l2 dark:text-ink-2">{eur(r.repaid)}</td>
-                <td
+                <td data-label="Fronted" className="td text-right tabular-nums text-ink-l2 dark:text-ink-2">{eur(Math.abs(r.fronted))}</td>
+                <td data-label="Repaid" className="td text-right tabular-nums text-ink-l2 dark:text-ink-2">{eur(r.repaid)}</td>
+                <td data-label="Net"
                   className={cx(
                     'td text-right font-medium tabular-nums',
                     r.net < -0.005
@@ -319,7 +327,7 @@ function FriendLedger({ rows }: { rows: FriendLedgerRow[] }) {
                 >
                   {eur(r.net)}
                 </td>
-                <td className="td text-right tabular-nums text-ink-l2 dark:text-ink-2">{formatDate(r.lastDate)}</td>
+                <td data-label="Last activity" className="td text-right tabular-nums text-ink-l2 dark:text-ink-2">{formatDate(r.lastDate)}</td>
               </tr>
             ))}
           </tbody>
@@ -335,10 +343,10 @@ function FriendLedger({ rows }: { rows: FriendLedgerRow[] }) {
 
 /** Color a Sankey node/flow by what it represents. */
 function sankeyColor(name: string, index?: number): string {
-  if (index === 0 || name === 'Income') return '#C9A96D'; // brass source
-  if (name === 'To India') return '#A79BE0'; // transfer
-  if (name === 'Saved') return '#5BC98A'; // saved
-  return '#E36B62'; // spending category
+  if (index === 0 || name === 'Income') return CHART.brass; // brass source
+  if (name === 'To India') return CHART.transfer; // transfer
+  if (name === 'Saved') return CHART.pos; // saved
+  return CHART.neg; // spending category
 }
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -355,9 +363,10 @@ function SankeyNode(props: any) {
         textAnchor={isOut ? 'end' : 'start'}
         dominantBaseline="middle"
         className="fill-ink-l1 dark:fill-ink-1"
-        fontSize={11}
+        fontSize={12}
       >
-        {payload.name}
+        <title>{payload.name}</title>
+        {payload.name.length > 16 ? `${payload.name.slice(0, 15)}…` : payload.name}
       </text>
     </Layer>
   );
@@ -393,46 +402,48 @@ function SankeyLink(props: any) {
  */
 function CombinedPanel({ d }: { d: CombinedSpending }) {
   const rows = d.months;
-  if (rows.length === 0) return <Panel title="Total monthly spending — Germany + India"><EmptyState title="No months yet" /></Panel>;
+  if (rows.length === 0) return <Panel title="Monthly spending in euros"><EmptyState title="No months yet" /></Panel>;
   const deOnly = rows.filter((r) => r.germany > 0 && r.indiaOwn + r.indiaFamily === 0).length;
   const inOnly = rows.filter((r) => r.germany === 0 && r.indiaOwn + r.indiaFamily > 0).length;
   const shareIndia = d.totals.total > 0 ? (d.totals.indiaOwn + d.totals.indiaFamily) / d.totals.total : 0;
 
   return (
-    <Panel title="Total monthly spending — Germany + India">
-      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <KpiCard label="Germany" value={eur(d.averages.germany)} sub="avg / month" tone="neg" />
-        <KpiCard label="India — your own" value={eur(d.averages.indiaOwn)} sub="avg / month, converted" tone="neg" />
-        <KpiCard label="India — family" value={eur(d.averages.indiaFamily)} sub="avg / month, converted" />
-        <KpiCard
-          label="Everything"
-          value={eur(d.averages.total)}
-          sub={`avg / month · India is ${Math.round(shareIndia * 100)}% of it`}
-          tone="neg"
-        />
+    <Panel title="Monthly spending in euros">
+      <div className="kpi-band mb-4">
+        <KpiCard label="Monthly average" value={eur(d.averages.total)} hero
+          sub={`${rows.length} months · ${Math.round(shareIndia * 100)}% in India`} />
+        <KpiCard label="Germany" value={eur(d.averages.germany)} sub="Monthly average" />
+        <KpiCard label="India · personal" value={eur(d.averages.indiaOwn)} sub="Monthly average, converted" />
+        <KpiCard label="India · family" value={eur(d.averages.indiaFamily)} sub="Monthly average, converted" />
       </div>
 
       <ResponsiveContainer width="100%" height={300}>
-        <BarChart data={rows} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+        <BarChart accessibilityLayer data={rows} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
           <CartesianGrid {...REPORT_GRID} vertical={false} />
-          <XAxis dataKey="month" tickFormatter={formatMonth} tick={{ fontSize: 9, fill: '#716C61' }} minTickGap={6} />
-          <YAxis tickFormatter={eur} width={76} tick={{ fontSize: 9, fill: '#716C61' }} />
+          <XAxis dataKey="month" tickFormatter={formatMonth} {...REPORT_AXIS} minTickGap={18} />
+          <YAxis tickFormatter={eur} width={76} {...REPORT_AXIS} />
           <Tooltip {...MONTHLY_EUR_TOOLTIP} />
-          <Legend wrapperStyle={{ fontSize: 11 }} />
-          <Bar dataKey="germany" name="Germany" stackId="a" fill={PALETTE[0]}  isAnimationActive={false}/>
-          <Bar dataKey="indiaOwn" name="India — own spending" stackId="a" fill={PALETTE[2]}  isAnimationActive={false}/>
-          <Bar dataKey="indiaFamily" name="India — family support" stackId="a" fill={PALETTE[3]} radius={[3, 3, 0, 0]}  isAnimationActive={false}/>
+          <Legend wrapperStyle={{ fontSize: 12 }} />
+          <Bar dataKey="germany" name="Germany" stackId="a" fill={PALETTE[0]} isAnimationActive={false} />
+          <Bar dataKey="indiaOwn" name="India · personal" stackId="a" fill={PALETTE[2]} isAnimationActive={false} />
+          <Bar dataKey="indiaFamily" name="India · family" stackId="a" fill={PALETTE[3]} radius={[3, 3, 0, 0]} isAnimationActive={false} />
         </BarChart>
       </ResponsiveContainer>
 
-      <div className="mt-4 overflow-x-auto">
-        <table className="w-full min-w-[620px]">
+      <p className="mt-3 text-[13px] leading-relaxed text-[var(--muted)]">
+        Personal spending averages <strong className="text-[var(--ink)]">{eur(d.averages.consumption)} a month</strong> excluding family support.
+        Transfers between ledgers are excluded. INR spending uses the local ECB monthly rates.
+        {inOnly + deOnly > 0 && ` Only one ledger shows spending in ${inOnly + deOnly} of these months.`}
+      </p>
+
+      <div className="record-list mt-4">
+        <table className="w-full">
           <thead>
             <tr>
               <th className="th">Month</th>
               <th className="th text-right">Germany</th>
-              <th className="th text-right">India — own</th>
-              <th className="th text-right">India — family</th>
+              <th className="th text-right">India · personal</th>
+              <th className="th text-right">India · family</th>
               <th className="th text-right">Total</th>
               <th className="th text-right">₹/€</th>
             </tr>
@@ -441,11 +452,11 @@ function CombinedPanel({ d }: { d: CombinedSpending }) {
             {[...rows].reverse().map((r) => (
               <tr key={r.month} className="border-b border-hairline-light last:border-0 dark:border-hairline">
                 <td className="td font-medium">{formatMonth(r.month)}</td>
-                <td className="td text-right tabular-nums">{eur(r.germany)}</td>
-                <td className="td text-right tabular-nums">{r.indiaOwn ? eur(r.indiaOwn) : '–'}</td>
-                <td className="td text-right tabular-nums">{r.indiaFamily ? eur(r.indiaFamily) : '–'}</td>
-                <td className="td text-right font-semibold tabular-nums">{eur(r.total)}</td>
-                <td className="td text-right tabular-nums text-ink-l3 dark:text-ink-3">
+                <td data-label="Germany" className="td text-right tabular-nums">{eur(r.germany)}</td>
+                <td data-label="India · personal" className="td text-right tabular-nums">{r.indiaOwn ? eur(r.indiaOwn) : '–'}</td>
+                <td data-label="India · family" className="td text-right tabular-nums">{r.indiaFamily ? eur(r.indiaFamily) : '–'}</td>
+                <td data-label="Total" className="td text-right font-semibold tabular-nums">{eur(r.total)}</td>
+                <td data-label="₹/€" className="td text-right tabular-nums text-ink-l3 dark:text-ink-3">
                   {r.eurInr ? num(r.eurInr, 1) : '–'}
                 </td>
               </tr>
@@ -454,17 +465,7 @@ function CombinedPanel({ d }: { d: CombinedSpending }) {
         </table>
       </div>
 
-      <p className="mt-3 text-xs text-ink-l3 dark:text-ink-3">
-        The report excludes transfers between books and converts INR expenses at the ECB monthly reference rate.
-        Personal spending across both books, excluding family support, averages <span className="text-ink-l2 dark:text-ink-2">{eur(d.averages.consumption)}/month</span>.
-        {inOnly > 0 || deOnly > 0
-          ? ` Data coverage differs. The Indian book starts ${formatMonth(rows[0].month)} and the euro book ${formatMonth(
-              rows.find((r) => r.germany > 0)?.month ?? rows[0].month,
-            )}, so ${inOnly} early month${inOnly === 1 ? ' is' : 's are'} India-only${
-              deOnly > 0 ? ` and ${deOnly} Germany-only` : ''
-            } — the combined line is only fully comparable where both overlap.`
-          : ''}
-      </p>
+
     </Panel>
   );
 }

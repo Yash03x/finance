@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { paydayDefaults as defaults, project, type PaydayProfile } from './payday';
+import { checkingOutlook, paydayDefaults as defaults, project, type PaydayProfile } from './payday';
 
 const profile: PaydayProfile = {
   current: 'Checking', card: 'Travel card', otherCard: 'Second card',
@@ -28,6 +28,8 @@ const entries = [
   entry('Card repayment', 100, '2031-12-09', 3),
 ];
 const plan = paydayDefaults(accounts, entries)!.plan;
+const plannedSpend = 47200;
+const nextPlannedSpend = 186000;
 
 it('does not replace a scheduled installment with an unrelated purchase from the same merchant', () => {
   const unrelated = entry('Installment merchant', -9, '2031-12-05');
@@ -50,8 +52,8 @@ describe('remaining card spending', () => {
     const read = () => paydayDefaults(updated, [...entries, purchase(-100)])!;
     const result = read();
     expect(result.tracking.used).toBe(10000);
-    expect(project(result.plan, 50000 - result.tracking.used, 200000)).toMatchObject({
-      spend: 40000, firstCap: 95000, debit: 260000, transfer: 105000, secondCap: 215000,
+    expect(project(result.plan, plannedSpend - result.tracking.used, nextPlannedSpend)).toMatchObject({
+      spend: 37200, firstCap: 95000, debit: 257200, transfer: 102200, secondCap: 217800,
     });
     expect(read().tracking.used).toBe(10000);
     expect(paydayDefaults(accounts, entries)!.tracking.used).toBe(0);
@@ -69,11 +71,11 @@ describe('remaining card spending', () => {
   it('nets refunds, excludes transfers and other accounts, and floors the remainder at zero', () => {
     const rows = [...entries, purchase(-40, '2031-12-12'), purchase(-60, '2031-12-13', 1),
       { ...purchase(-100), account_id: 1 }, entry('Transfer', -100, hold.date, 2),
-      { ...purchase(500), type: 'income' as const }];
+      { ...purchase(420), type: 'income' as const }];
     const used = (amount: number) => paydayDefaults(accounts, [...rows, purchase(amount)])!.tracking.used;
     expect(used(20)).toBe(4000);
     expect(used(80)).toBe(0);
-    expect(project(plan, 50000 - used(-450), 0).spend).toBe(0);
+    expect(project(plan, plannedSpend - used(-450), 0).spend).toBe(0);
   });
   it('keeps only purchases since the card reset when January becomes active', () => {
     const rolled = paydayDefaults([{ ...accounts[0], data_through: '2032-01-03' }, ...accounts.slice(1)],
@@ -86,10 +88,10 @@ describe('remaining card spending', () => {
 describe('two payday spending limits, in cents', () => {
   it('reserves pending authorizations, excludes paid bills and charges the transfer once', () => {
     expect(plan.second.month).toBe('2032-01');
-    expect(project(plan, 50000, 200000)).toMatchObject({
-      before: 15000, beforePay: 5000, later: 10000, debit: 260000, remaining: 55000,
-      firstCap: 105000, transfer: 105000, nextBills: 160000, secondCap: 215000,
-      nextDebit: 305000, endingRoom: 15000, shortfall: 0,
+    expect(project(plan, plannedSpend, nextPlannedSpend)).toMatchObject({
+      before: 15000, beforePay: 5000, later: 10000, debit: 257200, remaining: 57800,
+      firstCap: 105000, transfer: 102200, nextBills: 160000, secondCap: 217800,
+      nextDebit: 288200, endingRoom: 31800, shortfall: 0,
     });
   });
   it.each([[0, 55000, 265000], [20000, 75000, 245000], [105000, 160000, 160000]])(
@@ -104,18 +106,25 @@ describe('two payday spending limits, in cents', () => {
     });
   });
   it('reduces both caps when credit or the transfer route is constrained', () => {
-    expect(project({ ...plan, cardLimit: 240000 }, 50000, 999999)).toMatchObject({
+    expect(project({ ...plan, cardLimit: 240000 }, plannedSpend, 999999)).toMatchObject({
       firstCap: 30000, transfer: 85000, secondCap: 155000,
     });
-    expect(project({ ...plan, transferLimit: 80000 }, 50000, 0).firstCap).toBe(25000);
-    expect(project({ ...plan, transferLimit: 0 }, 50000, 999999)).toMatchObject({
+    expect(project({ ...plan, transferLimit: 80000 }, plannedSpend, 0).firstCap).toBe(25000);
+    expect(project({ ...plan, transferLimit: 0 }, plannedSpend, 999999)).toMatchObject({
       firstCap: 0, secondCap: 0, shortfall: 55000, transfer: 0,
     });
   });
   it('blocks spending on a cash shortfall before payday', () => {
     expect(project({ ...plan, current: -195000 }, 1, 1)).toMatchObject({
       firstCap: 0, secondCap: 0, shortfall: 10000,
+      gaps: { beforePay: 10000, repayment: 0, cardLimit: 0, nextBills: 0 },
     });
+  });
+  it('distinguishes overlapping funding gaps without counting them twice', () => {
+    const result = project({ ...plan, cardLimit: 200000, transferLimit: 0, reserve: 150000 }, 0, 0);
+    expect(result.gaps).toEqual({ beforePay: 0, repayment: 45000, cardLimit: 10000, nextBills: 205000 });
+    expect(result.shortfall).toBe(205000);
+    expect(result.secondCap).toBe(0);
   });
   it('never counts unused overdraft as another salary or charges an unused transfer fee', () => {
     expect(project({ ...plan, current: 100000, fee: 100 }, 0, 0)).toMatchObject({
@@ -137,5 +146,26 @@ describe('two payday spending limits, in cents', () => {
     expect(rolled.plan.first.beforePay['2031-12 Overdraft interest']).toBe(5000);
     expect(rolled.plan.second.afterPay).not.toHaveProperty('Desk');
     expect(rolled.plan.second.month).toBe('2032-02');
+  });
+});
+
+describe('checking outlook', () => {
+  it('charts checking after bills, salary, the full card debit and later bills without adding the credit line', () => {
+    const scenario = { ...plan, first: { ...plan.first, afterPay: { Fee: 7000 } } };
+    const result = project(scenario, 35000, 0);
+    expect(checkingOutlook(scenario, result, false)).toEqual([
+      { label: 'Now', balance: -180000 },
+      { label: 'After bills', balance: -195000 },
+      { label: 'Payday', balance: 125000 },
+      { label: 'Card debit', balance: -120000 },
+      { label: 'Month end', balance: -127000 },
+    ]);
+  });
+  it('omits a received salary and an empty tail, even when the target exceeds the cap', () => {
+    const scenario = { ...plan, current: 200000, first: { ...plan.first, afterPay: {}, salary: 0 } };
+    const result = project(scenario, 999999, 0);
+    const points = checkingOutlook(scenario, result, true);
+    expect(points.map(point => point.label)).toEqual(['Now', 'After bills', 'Card debit']);
+    expect(points.at(-1)?.balance).toBe(result.remaining - scenario.overdraft);
   });
 });

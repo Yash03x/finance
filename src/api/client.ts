@@ -3,6 +3,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { History } from '../../shared/monthlyHistory';
+import type { TripReport } from '../../shared/tripCosts';
 import type {
   Account,
   AccountType,
@@ -501,13 +502,13 @@ export const api = {
     create: (t: Partial<Transaction>) => request<Transaction>('POST', '/transactions', t),
     update: (id: number, t: Partial<Transaction>) => request<Transaction>('PUT', `/transactions/${id}`, t),
     remove: (id: number) => request<{ ids: number[] }>('DELETE', `/transactions/${id}`),
-    setTrip: (id: number, trip_id: number | null) =>
-      request<{ ok: boolean }>('PUT', `/transactions/${id}/trip`, { trip_id }),
+    setTrip: (id: number, trip_id: number | null, trip_amount?: number | null) =>
+      request<{ ok: boolean }>('PUT', `/transactions/${id}/trip`, { trip_id, trip_amount }),
     bulkUpdate: (ids: number[], set: { category?: string | null; trip_id?: number | null; is_cash_advance?: boolean }) =>
       request<{ updated: number }>('POST', '/transactions/bulk-update', { ids, set }),
     bulkDelete: (ids: number[]) => request<{ ids: number[] }>('POST', '/transactions/bulk-delete', { ids }),
     restore: (ids: number[]) => request<{ ok: boolean }>('POST', '/transactions/restore', { ids }),
-    trash: () => request<Transaction[]>('GET', '/transactions/trash'),
+    trash: () => request<(Transaction & { account_currency: string; account_name: string })[]>('GET', '/transactions/trash'),
     purge: (ids?: number[]) => request<{ purged: number }>('POST', '/transactions/purge', ids ? { ids } : {}),
   },
 
@@ -587,6 +588,7 @@ export const api = {
   },
   trips: {
     list: () => request<TripBudget[]>('GET', '/trips'),
+    report: () => request<TripReport>('GET', '/trips/report'),
     suggestions: () => request<TripsResponse>('GET', '/trips/suggestions'),
     create: (t: Partial<TripRecord>) => request<TripRecord>('POST', '/trips', t),
     update: (id: number, t: Partial<TripRecord>) => request<TripRecord>('PUT', `/trips/${id}`, t),
@@ -594,6 +596,8 @@ export const api = {
     assign: (id: number, transaction_ids: number[]) =>
       request<{ ok: boolean }>('POST', `/trips/${id}/assign`, { transaction_ids }),
     suggested: (id: number) => request<Transaction[]>('GET', `/trips/${id}/suggested`),
+    unassign: (id: number, txnId: number) =>
+      request<{ ok: boolean }>('DELETE', `/trips/${id}/transactions/${txnId}`),
   },
   dashboard: (month?: string) => request<Dashboard>('GET', `/dashboard${month ? `?month=${month}` : ''}`),
 

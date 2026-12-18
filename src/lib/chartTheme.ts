@@ -5,23 +5,23 @@
 import { eur, formatMonth } from './format';
 
 export const CHART = {
-  income: '#5BC98A',
-  spending: '#E36B62',
-  net: '#C9A96D',
-  pos: '#5BC98A',
-  neg: '#E36B62',
-  brass: '#C9A96D',
+  income: 'var(--income)',
+  spending: 'var(--spending)',
+  net: 'var(--accent)',
+  pos: 'var(--income)',
+  neg: 'var(--spending)',
+  brass: 'var(--accent)',
   brassBright: '#E2CB96',
   warn: '#DFAE52',
-  transfer: '#A79BE0',
-  axis: '#716C61',
-  grid: 'rgba(160,150,130,0.15)',
+  transfer: 'var(--transfer)',
+  axis: 'var(--quiet)',
+  grid: 'var(--rule)',
 } as const;
 
 /** Categorical palette; order is stable so a category keeps its color. */
 export const PALETTE = [
-  '#C9A96D', '#5BC98A', '#E36B62', '#A79BE0', '#DFAE52', '#E2CB96',
-  '#8E6F33', '#6D5BB8', '#1B7C48', '#C13B31', '#A9A296', '#716C61',
+  'var(--accent)', 'var(--income)', 'var(--spending)', 'var(--transfer)', '#DFAE52', '#E2CB96',
+  '#8E6F33', '#6D5BB8', '#1B7C48', '#C13B31', '#A9A296', 'var(--quiet)',
 ];
 
 /** <Tooltip contentStyle={CHART_TOOLTIP} /> — theme-aware popover (light on paper, graphite on dark). */
@@ -36,16 +36,16 @@ export const CHART_TOOLTIP = {
 /** <Tooltip labelStyle={CHART_TOOLTIP_LABEL} /> — the date/label line. */
 export const CHART_TOOLTIP_LABEL = { color: 'var(--tt-fg-muted)' } as const;
 
-/** Axis tick style — mono, faint. Spread into a Recharts `tick` prop. */
-export const CHART_TICK = { fontSize: 9, fill: CHART.axis, fontFamily: 'ui-monospace, monospace' } as const;
+/** Axis ticks follow the active theme. Spread into a Recharts `tick` prop. */
+export const CHART_TICK = { fontSize: 11, fill: CHART.axis, fontFamily: 'system-ui, sans-serif' } as const;
 
 /** Hover cursor fill for bar charts. */
 export const CHART_CURSOR = { fill: 'rgba(201,169,109,0.06)' } as const;
 
-// Keep the wider report font stack and lighter grid distinct from the compact dashboard.
-export const REPORT_GRID = { strokeDasharray: '3 3', stroke: 'rgb(233 221 197 / 0.10)' };
+// Use the same tick contrast for report charts and the dashboard.
+export const REPORT_GRID = { strokeDasharray: '3 3', stroke: CHART.grid };
 export const REPORT_AXIS = {
-  tick: { ...CHART_TICK, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace' },
+  tick: CHART_TICK,
   stroke: REPORT_GRID.stroke,
 };
 
