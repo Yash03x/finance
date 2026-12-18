@@ -28,6 +28,10 @@ requested. Treat vendored skill sources as third-party code.
 
 ## Release hygiene
 
+- For a configured private checkout, commit the reviewed source locally and use
+  `npm run push:public` for authorized publication. Keep the private repository
+  disconnected. Never bypass its push lock or push local history. See
+  [the privacy gate](docs/privacy.md) for checks and dry runs.
 - Run `npm run check`. Review staged file names, content and Git author metadata.
 - Keep personal settings in the ignored profiles described in [local settings](docs/settings.md).
   Use fictional names and figures in code, fixtures, comments and documentation.

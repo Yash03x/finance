@@ -82,6 +82,14 @@ Keep databases, statements, uploads, credentials, reports and screenshots
 outside Git. Inspect staged content as well as file names. Personal information
 can also appear in comments, tests, configuration and commit metadata.
 
+## Publishing from a private checkout
+
+Use the [local privacy gate](docs/privacy.md) when your checkout contains
+private history. After one-time setup, commit locally and run `npm run push:public`.
+It creates a separate public commit, checks the proposed history before sending
+it, then verifies the result with a fresh anonymous clone. Use
+`npm run push:public -- --dry-run` to rehearse without publishing.
+
 The React interface is under `src/`, the Express API and SQLite store under
 `server/`, and shared calculations under `shared/`. The
 [Codex workspace](.codex/README.md) includes opt-in development skills and

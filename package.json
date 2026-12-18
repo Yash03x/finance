@@ -18,6 +18,10 @@
     "typecheck": "tsc --noEmit",
     "check:files": "node scripts/check-files.mjs",
     "check:local": "node scripts/check-local.mjs",
+    "privacy:install": "python3 -IB scripts/public_release.py install",
+    "privacy:check": "python3 -IB scripts/public_release.py check",
+    "push:public": "python3 -IB scripts/public_release.py publish",
+    "test:privacy": "python3 -IB scripts/test_privacy.py",
     "check": "npm run check:files && npm run typecheck && npm test && npm run build"
   },
   "dependencies": {
