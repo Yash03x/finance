@@ -1,31 +1,33 @@
+// All palettes share the roles defined in src/styles/palettes.css.
+const color = (role, alpha = '<alpha-value>') => `rgb(var(--${role}) / ${alpha})`;
+const status = (role) => ({
+  DEFAULT: color('night-' + role), deep: color('day-' + role), dim: color('night-' + role, 0.12),
+});
+
 /** @type {import('tailwindcss').Config} */
-// Private Ledger tokens — warm graphite near-black + one champagne-brass accent.
 export default {
   darkMode: 'class',
   content: ['./index.html', './src/**/*.{ts,tsx}'],
   theme: {
     extend: {
       colors: {
-        bg: { DEFAULT: '#0F0E0C', light: '#F3F0E9' },
+        bg: { DEFAULT: color('night-paper'), light: color('day-paper') },
         surface: {
-          1: '#181712', 2: '#1D1B16', 3: '#24211A',
-          l1: '#FFFDF9', l2: '#FFFFFF', l3: '#EFEBE0',
+          1: color('night-panel'), 2: color('night-field'), 3: color('night-soft'),
+          l1: color('day-panel'), l2: color('day-field'), l3: color('day-soft'),
         },
         ink: {
-          1: '#F4F1E9', 2: '#BEB7A9', 3: '#A19A8D',
-          l1: '#252119', l2: '#6C6557', l3: '#686154',
+          1: color('night-ink'), 2: color('night-muted'), 3: color('night-quiet'),
+          l1: color('day-ink'), l2: color('day-muted'), l3: color('day-quiet'),
         },
-        brass: {
-          DEFAULT: '#D6B678', bright: '#E2CB96', deep: '#76541E',
-          dim: 'rgb(201 169 109 / 0.14)', line: 'rgb(201 169 109 / 0.32)',
+        brand: {
+          DEFAULT: 'var(--accent)',
+          dim: color('tint', 0.14), line: color('tint', 0.32),
         },
-        pos: { DEFAULT: '#5BC98A', deep: '#12653B', dim: 'rgb(91 201 138 / 0.12)' },
-        neg: { DEFAULT: '#F18476', deep: '#AC3028', dim: 'rgb(227 107 98 / 0.12)' },
-        trf: { DEFAULT: '#A79BE0', deep: '#59469D', dim: 'rgb(167 155 224 / 0.12)' },
-        warn: { DEFAULT: '#DFAE52', deep: '#79540E', dim: 'rgb(223 174 82 / 0.13)' },
+        pos: status('gain'), neg: status('loss'), trf: status('move'), warn: status('warning'),
         hairline: {
-          DEFAULT: 'rgb(233 221 197 / 0.14)', 2: 'rgb(233 221 197 / 0.26)',
-          light: 'rgb(46 39 25 / 0.15)', light2: 'rgb(46 39 25 / 0.30)',
+          DEFAULT: color('night-line', 0.16), 2: color('night-line', 0.34),
+          light: color('day-line', 0.16), light2: color('day-line', 0.36),
         },
       },
       fontFamily: {

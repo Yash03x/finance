@@ -280,7 +280,7 @@ export function ImportModal({
             <label className="flex items-center gap-2 text-sm text-ink-l2 dark:text-ink-2">
               <input
                 type="checkbox"
-                className="h-4 w-4 rounded border-hairline-light2 accent-brass"
+                className="h-4 w-4 rounded border-hairline-light2 accent-brand"
                 checked={map.decimalComma}
                 onChange={(e) => setMap((m) => ({ ...m, decimalComma: e.target.checked }))}
               />
@@ -370,7 +370,7 @@ export function ImportModal({
                           </> : <span className="text-warn-deep dark:text-warn">Duplicate in this file</span>}
                         </div>
                         <label className="flex min-h-10 cursor-pointer items-center gap-2">
-                          <input type="checkbox" className="h-4 w-4 accent-brass"
+                          <input type="checkbox" className="h-4 w-4 accent-brand"
                             checked={overrides.has(v.index)} aria-label={`Import row ${v.index + 1} anyway`}
                             onChange={e => {
                               const checked = e.target.checked;
@@ -394,7 +394,7 @@ export function ImportModal({
 
         {error && <ErrorNote error={error} />}
 
-        <div className="flex flex-wrap justify-end gap-2 pt-1">
+        <div className="modal-actions">
           <button type="button" className="btn-ghost" onClick={onClose}>
             Cancel
           </button>

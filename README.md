@@ -25,6 +25,11 @@ For development, `npm run dev` starts Vite on port 5173 and Express on port
 5174. Both bind to loopback. The app has no user authentication. Keep it on
 a trusted machine and avoid exposing either port through a proxy or tunnel.
 
+Open [Settings → Appearance](http://127.0.0.1:4000/settings?view=appearance)
+to preview Ink or Classic. Each palette supports light and dark modes.
+The sun or moon button switches modes without changing the palette. These
+preferences stay in the browser and sync across tabs on the same origin.
+
 ## How it counts money
 
 - Purchases count as expenses. Refunds reduce spending. Transfers and card
@@ -39,12 +44,18 @@ a trusted machine and avoid exposing either port through a proxy or tunnel.
   and closing positions, income and spending. Partial months stay out of the
   historical estimate.
 - The [payday forecast](http://127.0.0.1:4000/forecast) estimates two card
-  cycles. It reserves fixed payments, scheduled repayments and a chosen cash
-  buffer. A card reset restores borrowing capacity. A transfer from the card
+  cycles. It accounts for fixed payments, commitments and scheduled repayments.
+  A card reset restores borrowing capacity. A transfer from the card
   creates a future repayment. Check the payment dates and fees before relying
   on a scenario.
 - The browser stores spending targets by card and cycle. Refreshing compares
   each target with the latest purchases. A scenario never posts a transaction.
+- [Year ahead](http://127.0.0.1:4000/forecast/year) projects balances from the
+  ledger and complete months of spending. Test a future purchase, check the
+  payment calendar, compare repayment dates and see which trips fit.
+  Read the [forecast methods and limitations](docs/forecast.md).
+- [Explore](http://127.0.0.1:4000/explore) answers common questions locally and
+  shows the postings behind everyday costs, travel and transfers to India.
 
 See [local settings](docs/settings.md) to select your accounts, set bills and
 configure installment plans. Review these settings when replacing demo data.

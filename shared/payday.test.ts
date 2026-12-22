@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkingOutlook, paydayDefaults as defaults, project, type PaydayProfile } from './payday';
+import { checkingOutlook, paydayDefaults as defaults, project, subscriptionTotal, type PaydayProfile } from './payday';
 
 const profile: PaydayProfile = {
   current: 'Checking', card: 'Travel card', otherCard: 'Second card',
@@ -30,6 +30,165 @@ const entries = [
 const plan = paydayDefaults(accounts, entries)!.plan;
 const plannedSpend = 47200;
 const nextPlannedSpend = 186000;
+
+describe('subscription allowances', () => {
+  const settings: PaydayProfile = {
+    ...profile, payday: '2031-12-18', usualPayday: 21,
+    bills: [...profile.bills,
+      { label: 'Music', subscriptionDay: 14, amount: 700, contains: ['melody'] },
+      { label: 'Music Plus', subscriptionDay: 21, amount: 250, contains: ['melody'] },
+      { label: 'Paper', subscriptionDay: 30, amount: 450, contains: ['gazette'] },
+    ],
+  };
+  const payment = { ...entry('MELODY', -7, '2031-12-14', 2), type: 'expense' as const, id: 45 };
+  const activity = [{ ...accounts[0], data_through: '2031-12-16' }, ...accounts.slice(1)];
+  const wallet = { id: 4, name: 'Cash app', balance: 0, last_txn_date: null };
+  const music = { label: 'Music', subscriptionDay: 29, amount: 700, contains: ['melody'], wallet: wallet.name };
+  const manual = { ...settings, bills: [...profile.bills, { ...music, cardTopUpMonth: '2031-12' }] };
+  it('moves a manual wallet top-up from checking to the post-reset card only once', () => {
+    const balances = [...activity, wallet];
+    const checking = defaults(balances, entries, [], { ...settings, bills: [...profile.bills, music] })!.plan;
+    const scenario = defaults(balances, entries, [], manual)!.plan;
+    const old = project(checking, plannedSpend, nextPlannedSpend);
+    const p = project(scenario, plannedSpend, nextPlannedSpend);
+    expect(p.firstRenewals[0]).toMatchObject({ account: profile.card, wallet: wallet.name, debitMonth: '2032-01' });
+    expect(p).toMatchObject({ firstCap: old.firstCap + 700, secondCap: old.secondCap, debit: old.debit,
+      transfer: old.transfer - 700, nextCardBills: 700, nextDebit: old.nextDebit });
+    expect(project({ ...scenario, cardLimit: scenario.cardDebt + 100 }, 0, 0).firstCap).toBe(100);
+    expect(project({ ...scenario, wallets: { [wallet.name]: 200 } }, 0, 0).nextCardBills).toBe(500);
+  });
+  it('replaces the wallet estimate with real card debt after funding and reverts next month', () => {
+    const rows = [...entries, entry('Card repayment', -2100, '2031-12-27')];
+    const bank = { ...accounts[0], data_through: '2031-12-30' };
+    const card = { ...accounts[1], balance: 0, pending_balance: 0 };
+    const rolled = defaults([bank, card, wallet], rows, [], manual)!.plan;
+    const p = project(rolled, 0, 0);
+    expect(p.cardBills).toBe(700);
+    expect(rolled.first.afterPay.Music).toBe(700);
+    const funded = defaults([bank, { ...card, balance: -7 }, { ...wallet, balance: 7 }], rows, [], manual)!.plan;
+    expect(project(funded, 0, 0)).toMatchObject({ debit: p.debit, cardBills: 0, before: p.before, later: p.later });
+    const paid = defaults([bank, { ...card, balance: -7 }, wallet],
+      [...rows, { ...payment, date: '2031-12-29', account_id: wallet.id }], [], manual)!.plan;
+    expect(project(paid, 0, 0)).toMatchObject({ debit: p.debit, cardBills: 0, before: p.before, later: p.later });
+  });
+  it('uses the wallet once in date order and reserves the balance in checking across both cycles', () => {
+    const wallet = { id: 4, name: 'Cash app', balance: 12, pending_balance: -1, last_txn_date: null };
+    const renewals = settings.bills.slice(-3).reverse().map(b => ({ ...b, wallet: wallet.name }));
+    const { plan: scenario } = defaults([...activity, wallet], entries, [], { ...settings, bills: renewals })!;
+    const p = project(scenario, 0, 0);
+    expect(p.firstRenewals.map(s => s.fromWallet)).toEqual([700, 250, 150]);
+    expect(p).toMatchObject({ before: 0, later: 5300, nextBills: 10950 });
+    const edited = { ...scenario.first, beforePay: { Music: 0 } };
+    const q = project({ ...scenario, first: edited }, 0, 0);
+    expect(q.secondRenewals.map(s => s.fromWallet)).toEqual([400, 0]);
+    expect(q.nextBills).toBe(10550);
+    expect(project(scenario, 0, 0)).toEqual(p);
+  });
+  it('moves a cutoff renewal to the next debit and reserves the last one beyond payday', () => {
+    const card = { ...accounts[1], cycle_day: 14 };
+    const settings = { ...profile, bills: [...profile.bills,
+      { label: 'Music', subscriptionDay: 14, amount: 700, contains: ['melody'], onCard: true }] };
+    const base = project(plan, plannedSpend, nextPlannedSpend);
+    const pending = defaults([accounts[0], card, accounts[2]], entries, [], settings)!.plan;
+    const p = project(pending, plannedSpend, nextPlannedSpend);
+    expect(p).toMatchObject({ debit: base.debit, transfer: base.transfer, nextCardBills: 700,
+      nextDebit: base.nextDebit + 700, secondCap: base.secondCap - 1400, laterReserve: 700 });
+    const posted = defaults([activity[0], { ...card, balance: -2007 }, accounts[2]],
+      [...entries, { ...payment, statement_cycle_start: '2031-12-14' }], [], settings)!;
+    const closed = project(pending, 0, nextPlannedSpend);
+    expect(project(posted.plan, plannedSpend, nextPlannedSpend)).toMatchObject({
+      debit: closed.debit, nextDebit: closed.nextDebit, transfer: closed.transfer,
+      nextCycleDebt: 700, secondCap: closed.secondCap, firstCap: 0 });
+    const reset = defaults([{ ...accounts[0], data_through: '2031-12-28' }, card, accounts[2]],
+      [...entries, entry('Card repayment', -2500, '2031-12-27')], [], settings)!;
+    expect(project(reset.plan, 0, 0).cardBills).toBe(700);
+  });
+  it('reserves a future card renewal against the next salary without transferring it to checking', () => {
+    const bill = { label: 'Music', subscriptionDay: 14, amount: 700, contains: ['melody'], from: '2032-01', onCard: true };
+    const result = defaults(accounts, entries, [], { ...profile, bills: [...profile.bills, bill] })!;
+    const base = project(plan, plannedSpend, nextPlannedSpend);
+    const p = project(result.plan, plannedSpend, nextPlannedSpend);
+    expect(subscriptionTotal(result.plan.second)).toBe(700);
+    expect(p).toMatchObject({ transfer: base.transfer, nextBills: base.nextBills, nextCardBills: 700,
+      secondCap: base.secondCap - 700, nextDebit: base.nextDebit + 700, endingRoom: base.endingRoom - 700 });
+    const limit = project({ ...result.plan, transferLimit: base.transfer, fee: 100 }, plannedSpend, 999999);
+    expect(limit).toMatchObject({ transfer: base.transfer, shortfall: 0, nextDebit: plan.second.salary, endingRoom: 0 });
+  });
+  it('reserves a current card renewal once through authorization and posting', () => {
+    const card = { ...profile, bills: [{ label: 'Music', subscriptionDay: 14, amount: 700, contains: ['melody'], onCard: true }] };
+    const forecast = defaults(activity, entries, [], card)!;
+    const p = project(forecast.plan, plannedSpend, 0);
+    expect(p.before).toBe(0);
+    expect(p.debit).toBe(plan.cardDebt + plannedSpend + 700);
+    const hold = { ...payment, status: 'pending' as const, posted_transaction_id: null };
+    const held = activity.map(a => a.id === 2 ? { ...a, pending_balance: -107 } : a);
+    const posted = activity.map(a => a.id === 2 ? { ...a, balance: -2007 } : a);
+    for (const updated of [defaults(held, entries, [hold], card)!, defaults(posted, [...entries, payment], [], card)!]) {
+      expect(updated.tracking.used).toBe(0);
+      expect(project(updated.plan, plannedSpend, 0)).toMatchObject({ cardBills: 0, debit: p.debit, firstCap: p.firstCap });
+    }
+    expect(project({ ...forecast.plan, second: { ...forecast.plan.second, salary: 600 } }, 0, 0))
+      .toMatchObject({ firstCap: 0, secondCap: 0, shortfall: 100 });
+  });
+  it('reserves a restarted subscription only from its first active month', () => {
+    const restart = { ...profile, bills: [{ ...settings.bills[profile.bills.length], from: '2032-01' }] };
+    const result = defaults(activity, [...entries, payment], [], restart)!;
+    expect(subscriptionTotal(result.plan.first)).toBe(0);
+    expect(result.tracking.used).toBe(700);
+    expect(subscriptionTotal(result.plan.second)).toBe(700);
+    const january = [{ ...accounts[0], data_through: '2032-01-15' }, ...accounts.slice(1)];
+    const paid = defaults(january, [...entries, { ...payment, date: '2032-01-14' }], [], restart)!;
+    expect(subscriptionTotal(paid.plan.first)).toBe(0);
+    expect(paid.tracking.used).toBe(0);
+    expect(subscriptionTotal(paid.plan.second)).toBe(700);
+  });
+  it('reserves the whole first month and renewals through the second payday', () => {
+    const { first, second } = defaults(accounts, entries, [], settings)!.plan;
+    expect(first.beforePay.Music).toBe(700);
+    expect(first.afterPay).toMatchObject({ 'Music Plus': 250, Paper: 450 });
+    expect(subscriptionTotal(first)).toBe(1400);
+    expect(subscriptionTotal(second)).toBe(950);
+    const base = project(plan, plannedSpend, nextPlannedSpend);
+    const result = project({ ...plan, first, second }, plannedSpend, nextPlannedSpend);
+    expect(result.firstCap).toBe(base.firstCap - 1400);
+    expect(result.transfer).toBe(base.transfer + 2350);
+    expect(result.secondCap).toBe(base.secondCap - 2350);
+    expect(subscriptionTotal({ ...first, beforePay: { ...first.beforePay, Music: 0 } })).toBe(700);
+  });
+  it('replaces a reserve once when a card hold posts, leaving the spending target alone', () => {
+    const hold = { ...payment, status: 'pending' as const, posted_transaction_id: null };
+    const pending = activity.map(a => a.id === 2 ? { ...a, pending_balance: -107 } : a);
+    const posted = activity.map(a => a.id === 2 ? { ...a, balance: -2007 } : a);
+    const initial = defaults(activity, entries, [], settings)!;
+    for (const result of [
+      defaults(pending, entries, [hold], settings)!,
+      defaults(posted, [...entries, payment], [{ ...hold, status: 'posted', posted_transaction_id: 45 }], settings)!,
+    ]) {
+      expect(subscriptionTotal(result.plan.first)).toBe(700);
+      expect(result.tracking.used).toBe(0);
+      expect(project(result.plan, 0, 0).firstCap).toBe(project(initial.plan, 0, 0).firstCap);
+    }
+    expect(subscriptionTotal(defaults(activity, entries, [{ ...hold, status: 'released' }], settings)!.plan.first)).toBe(1400);
+  });
+  it('matches exact charges on other accounts, ignoring refunds, funding transfers and other amounts', () => {
+    const rows = [...entries, { ...payment, amount: 7 }, { ...payment, amount: -4 },
+      entry('Melody', -7, '2031-12-14', 3)];
+    expect(subscriptionTotal(defaults(activity, rows, [], settings)!.plan.first)).toBe(1400);
+    const paid = defaults(activity, [...rows, { ...payment, account_id: 3 }], [], settings)!;
+    expect(subscriptionTotal(paid.plan.first)).toBe(700);
+    expect(subscriptionTotal(paid.plan.second)).toBe(950);
+  });
+  it('carries unpaid renewals past the reset and matches late postings to their original month', () => {
+    const rows = [...entries, entry('Card repayment', -2500, '2031-12-27')];
+    const rolled = defaults([{ ...accounts[0], data_through: '2031-12-28' }, ...accounts.slice(1)], rows, [], settings)!;
+    expect(subscriptionTotal(rolled.plan.first)).toBe(2800);
+    const paid = defaults([{ ...accounts[0], data_through: '2032-01-02' }, ...accounts.slice(1)],
+      [...rows, { ...payment, date: '2032-01-02' }],
+      [{ ...payment, status: 'posted', posted_transaction_id: 45 }], settings)!;
+    expect(paid.plan.first.beforePay.Music).toBe(700);
+    expect(paid.tracking.used).toBe(0);
+  });
+});
 
 it('does not replace a scheduled installment with an unrelated purchase from the same merchant', () => {
   const unrelated = entry('Installment merchant', -9, '2031-12-05');
@@ -83,6 +242,23 @@ describe('remaining card spending', () => {
         purchase(-80), purchase(-10, '2031-12-30', 100), purchase(-20, '2032-01-02', 101)])!;
     expect(rolled.tracking).toMatchObject({ since: '2031-12-29', used: 3000 });
   });
+  it('carries post-cutoff purchases, refunds and top-ups to the next debit while the old bill is open', () => {
+    const late = '2031-12-26';
+    const card = { ...accounts[1], cycle_day: 25, balance: -2065, pending_balance: -10 };
+    const bank = { ...accounts[0], data_through: late };
+    const lines = [
+      ...entries, purchase(-70, late, 71), purchase(25, late, 72), entry('Wallet transfer', -20, late, 2),
+      { ...purchase(-12, late, 73), statement_cycle_start: '2031-11-25' },
+    ];
+    const pending = { ...hold, date: late, amount: -10 };
+    const source = defaults([bank, card, accounts[2]], lines, [pending], profile)!;
+    expect(source.tracking).toMatchObject({ used: 1200, nextUsed: 5500, nextReserved: 1000 });
+    expect(project(source.plan, 6000, 0)).toMatchObject({ firstCap: 0, debit: 200000, nextCycleDebt: 7500 });
+    const rolled = defaults([{ ...bank, data_through:'2031-12-28' },{...card,balance:-65},accounts[2]],
+      [...lines, entry('Card repayment', -2000, '2031-12-27')], [pending], profile)!;
+    expect(rolled.tracking).toMatchObject({ used: 5500, reserved: 1000, nextUsed: 0 });
+    expect(rolled.plan.nextCycleDebt).toBe(0);
+  });
 });
 
 describe('two payday spending limits, in cents', () => {
@@ -122,7 +298,7 @@ describe('two payday spending limits, in cents', () => {
   });
   it('distinguishes overlapping funding gaps without counting them twice', () => {
     const result = project({ ...plan, cardLimit: 200000, transferLimit: 0, reserve: 150000 }, 0, 0);
-    expect(result.gaps).toEqual({ beforePay: 0, repayment: 45000, cardLimit: 10000, nextBills: 205000 });
+    expect(result.gaps).toEqual({ beforePay: 0, repayment: 45000, cardLimit: 10000, nextBills: 205000, nextCard: 0 });
     expect(result.shortfall).toBe(205000);
     expect(result.secondCap).toBe(0);
   });
@@ -168,4 +344,45 @@ describe('checking outlook', () => {
     expect(points.map(point => point.label)).toEqual(['Now', 'After bills', 'Card debit']);
     expect(points.at(-1)?.balance).toBe(result.remaining - scenario.overdraft);
   });
+});
+
+describe('committed purchases via a card-funded wallet', () => {
+  const deposit = { ...entry('Studio retainer', -40, '2031-12-10', 4), type: 'expense' as const, trip_id: 8 };
+  const commitment = { label: 'Workshop', tripId: 8, contains: ['studio'], total: 24000, date: '2032-01-19', wallet: 'Cash app' };
+  const simulate = (balance = 0, extra: typeof deposit[] = []) => defaults([...accounts,
+    { id: 4, name: commitment.wallet, balance, last_txn_date: null }], [...entries, deposit,
+    { ...deposit, description: 'Train' }, { ...deposit, trip_id: 9 }, ...extra], [],
+    { ...profile, commitments: [commitment] } )!;
+  it('only reserves the unpaid share on the due card cycle, without a checking transfer', () => {
+    const base = project(plan, plannedSpend, nextPlannedSpend);
+    const p = project(simulate().plan, plannedSpend, nextPlannedSpend);
+    expect(p.secondCap).toBe(base.secondCap - 20000);
+    expect(p.transfer).toBe(base.transfer);
+    expect(p.debit).toBe(base.debit);
+    expect(p.commitments[0]).toMatchObject({ paid: 4000, remaining: 20000, topUp: 20000, debitMonth: '2032-01' });
+    expect(project(simulate(39).plan, plannedSpend, 0).secondCap).toBe(base.secondCap - 16100);
+  });
+  it('does not count the paid expense again', () => {
+    const paid = simulate(0, [{ ...deposit, amount: -200, date: '2031-12-13' }]);
+    expect(project(paid.plan, plannedSpend, 0).secondCap).toBe(project(plan, plannedSpend, 0).secondCap);
+  });
+});
+
+it('distinguishes a secondary repayment from the automatic debit and dates the next reserve', () => {
+  const other = [
+    { ...entry('Second card repayment', -100, '2031-12-10'), transfer_group_id:'other' },
+    { ...entry('Payment from checking', 100, '2031-12-10', 3), transfer_group_id:'other' },
+    { ...entry('Card repayment', -100, '2031-11-27'), transfer_group_id:'main' },
+    { ...entry('Payment from checking', 100, '2031-11-27', 2), transfer_group_id:'main' },
+  ];
+  const result = defaults(accounts, [...entries, ...other], [], { ...profile, usualPayday: 24 }, 4)!;
+  expect(result.plan.first.month).toBe('2031-12');
+  const months = result.schedule!.months;
+  expect(months).toHaveLength(4);
+  expect(months[0].sweep).toBe('2031-12-27');
+  expect(months[0].pay).toBe('2031-12-24');
+  expect(months[1].dates.Rent).toBe('2032-01-01');
+  expect(months[1].afterPay.Desk).toBe(5000);
+  expect(months[2].afterPay.Desk).toBeUndefined();
+  expect(months[0].beforePay['Second card minimum']).toBeUndefined();
 });

@@ -5,7 +5,7 @@ import { api, useApi, useAction } from '../api/client';
 import type { TripRecord } from '../api/client';
 import { PageHeader, Badge, Field, Spinner, ErrorNote, EmptyState } from '../components/ui';
 import { Modal } from '../components/Modal';
-import { IconChevron, IconPlus, IconSearch } from '../components/icons';
+import { IconChevron, IconClose, IconPlus, IconSearch } from '../components/icons';
 import { eur, moneyIn, formatDate, formatMonth, todayISO, tripDateRange, cx } from '../lib/format';
 import { TripAmount, TripHolds } from '../components/TripAmount';
 import { totalTripCost, type ReportTrip } from '../../shared/tripCosts';
@@ -100,39 +100,42 @@ export default function Trips() {
     <div>
       <PageHeader
         title="Trips"
+        className="trip-head"
         subtitle="Your cost in euros after refunds and reimbursements."
         actions={
-          <>
-            <select className="input w-auto text-xs" aria-label="Trip period" value={period}
-              onChange={event => filter('period', event.target.value)}>
-              {[...periods].map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-            </select>
-            <button className="btn-primary whitespace-nowrap" onClick={() => { setEditing(null); setModalOpen(true); }}>
-              <IconPlus className="h-4 w-4" /> New trip
-            </button>
-          </>
+          <button className="btn-primary whitespace-nowrap" onClick={() => { setEditing(null); setModalOpen(true); }}>
+            <IconPlus className="h-4 w-4" /> New trip
+          </button>
         }
       />
 
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+      <div className="trip-overview">
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1" role="status">
           <strong className="text-[26px] font-semibold tracking-tight">{total === null ? 'Rate needed' : eur(total)}</strong>
           <span className="text-[13px] text-[var(--muted)]">across {tripCount(visible.length)}</span>
           {pending > 0 && <span className="text-xs text-warn-deep dark:text-warn">Includes {pending} pending {pending === 1 ? 'charge' : 'charges'}</span>}
         </div>
-        <div className="flex w-full flex-wrap gap-2 sm:w-auto">
-          <label className="relative min-w-36 flex-1 sm:w-56">
-            <IconSearch className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--quiet)]" />
-            <input className="input pl-9" type="search" aria-label="Search trips" placeholder="Search trips…"
-              value={search} onChange={event => filter('q', event.target.value)} />
-          </label>
-          <select className="input w-auto" aria-label="Sort trips within each year" value={sort}
-            onChange={event => filter('sort', event.target.value)}>
-            <option value="date">Newest first</option>
-            <option value="cost">Highest cost</option>
-            <option value="day">Most per day</option>
-          </select>
-        </div>
+        <nav className="flex flex-wrap gap-x-4" aria-label="Trip insights">
+          <Link className="text-link" to="/explore/travel">Travel wrapped</Link>
+          <Link className="text-link" to="/forecast/travel">Plan a trip</Link>
+        </nav>
+      </div>
+      <div className="trip-filters">
+        <label className="relative min-w-0">
+          <IconSearch className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--quiet)]" />
+          <input className="input pl-9" type="search" aria-label="Search trips" placeholder="Search trips…"
+            value={search} onChange={event => filter('q', event.target.value)} />
+        </label>
+        <select className="input" aria-label="Trip period" value={period}
+          onChange={event => filter('period', event.target.value)}>
+          {[...periods].map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </select>
+        <select className="input" aria-label="Sort trips within each year" value={sort}
+          onChange={event => filter('sort', event.target.value)}>
+          <option value="date">Newest first</option>
+          <option value="cost">Highest cost</option>
+          <option value="day">Most per day</option>
+        </select>
       </div>
       {removing.error && <ErrorNote error={removing.error} />}
       {deleting.error && <ErrorNote error={deleting.error} />}
@@ -153,12 +156,12 @@ export default function Trips() {
                   <h2 className="section-title">{year}</h2>
                   <span className="text-xs text-ink-l2 dark:text-ink-2">{tripCount(rows.length)}</span>
                 </div>
-                <span className="text-lg font-[650] tabular-nums text-brass-deep dark:text-brass">{eur(totalTripCost(rows))}</span>
+                <span className="text-lg font-[650] tabular-nums text-brand">{eur(totalTripCost(rows))}</span>
               </header>
-              <table className="w-full table-fixed" aria-label={`Trip costs for ${year}`}>
+              <table className="trip-costs w-full table-fixed" aria-label={`Trip costs for ${year}`}>
                 <thead className="bg-surface-l2/60 dark:bg-surface-2/50">
                   <tr>
-                    <th scope="col" className="th pl-3 sm:pl-5">Trip</th>
+                    <th scope="col" className="th w-[44%] pl-3 sm:w-auto sm:pl-5">Trip</th>
                     <th scope="col" className="th hidden sm:table-cell sm:w-[25%] sm:px-2">Dates</th>
                     <th scope="col" className="th w-[30%] px-1 text-right sm:w-[22%] sm:px-3">Your cost</th>
                     <th scope="col" className="th w-[26%] pl-1 pr-2 text-right sm:w-[16%] sm:pr-5">Per day</th>
@@ -209,24 +212,22 @@ function TripRow({ trip, open, onToggle, today, returnTo, maxCost, ...actions }:
   const duration = trip.days ? `${trip.days} ${trip.days === 1 ? 'day' : 'days'}` : '';
   return (
     <tbody className="border-t border-hairline-light dark:border-hairline">
-      <tr className={cx('tr-hover text-xs sm:text-sm', open && 'bg-brass-dim')}>
+      <tr className={cx('tr-hover text-xs sm:text-sm', open && 'bg-brand-dim')}>
         <th scope="row" className="py-2 pl-1 pr-1 text-left font-medium sm:pl-2">
           <div className="flex items-center">
-            <button type="button" className="icon-btn -ml-1 w-8 sm:w-10"
+            <button type="button" className="icon-btn -ml-1"
               aria-expanded={open} aria-label={`Details for ${trip.name}`} onClick={onToggle}>
               <IconChevron className={cx('h-4 w-4 transition-transform', open && 'rotate-90')} />
             </button>
-            <div className="min-w-0">
+            <Link to={`/trips/${trip.id}`} state={{ returnTo }} title={trip.name}
+              className="trip-name flex min-h-[var(--target-size)] min-w-0 flex-col justify-center py-1 hover:text-brand">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <Link to={`/trips/${trip.id}`} state={{ returnTo }} title={trip.name}
-                  className="py-1 font-semibold text-ink-l1 [overflow-wrap:anywhere] hover:text-brass-deep dark:text-ink-1 dark:hover:text-brass">
-                  {trip.displayName ?? displayName(trip.name)}
-                </Link>
+                <span className="font-semibold">{trip.displayName ?? displayName(trip.name)}</span>
                 {trip.pending.length > 0 && <Badge tone="amber">Pending</Badge>}
                 {trip.start_date && trip.start_date > today && <Badge tone="violet">Booked</Badge>}
               </div>
               <div className="text-xs font-normal text-[var(--muted)] sm:hidden">{dates}</div>
-            </div>
+            </Link>
           </div>
         </th>
         <td className="hidden p-2 text-[13px] text-[var(--muted)] sm:table-cell">
@@ -243,6 +244,7 @@ function TripRow({ trip, open, onToggle, today, returnTo, maxCost, ...actions }:
             )}
             <span className="md:min-w-[5.5rem]">{trip.netEur === null ? <span className="text-xs text-warn-deep dark:text-warn">Rate needed</span> : eur(trip.netEur)}</span>
           </div>
+          <span className="daily-compact">{eur(trip.perDayEur)} per day</span>
         </td>
         <td className="pl-1 pr-2 text-right tabular-nums [overflow-wrap:anywhere] text-ink-l2 sm:pr-5 dark:text-ink-2">{eur(trip.perDayEur)}</td>
       </tr>
@@ -260,7 +262,7 @@ function TripBreakdown({ trip, returnTo, onEdit, onDelete, onRemoveTxn }: Omit<R
           {trip.count} posted {trip.count === 1 ? 'transaction' : 'transactions'}
         </div>
         <div className="flex items-center gap-1">
-          <Link className="btn-ghost text-brass-deep dark:text-brass" to={`/trips/${trip.id}`} state={{ returnTo }}>Open trip →</Link>
+          <Link className="btn-ghost text-brand" to={`/trips/${trip.id}`} state={{ returnTo }}>Open trip →</Link>
           <button type="button" className="btn-ghost" onClick={onEdit}>Edit</button>
           <button type="button" className="btn-ghost hover:text-neg-deep dark:hover:text-neg" onClick={onDelete}>Delete</button>
         </div>
@@ -270,7 +272,7 @@ function TripBreakdown({ trip, returnTo, onEdit, onDelete, onRemoveTxn }: Omit<R
         <div className="max-w-md text-xs text-ink-l2 dark:text-ink-2">
           EUR accounts · {eur(trip.total)} posted of {eur(trip.budget)} budgeted
           <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-surface-l3 dark:bg-surface-3">
-            <div className={cx('h-full rounded-full', trip.total > trip.budget ? 'bg-neg' : 'bg-brass')}
+            <div className={cx('h-full rounded-full', trip.total > trip.budget ? 'bg-neg' : 'bg-brand')}
               style={{ width: `${Math.min(100, Math.max(0, (trip.total / trip.budget) * 100))}%` }} />
           </div>
         </div>
@@ -293,7 +295,7 @@ function TripBreakdown({ trip, returnTo, onEdit, onDelete, onRemoveTxn }: Omit<R
                 <td className="td hidden w-24 font-mono text-xs text-ink-l2 sm:table-cell dark:text-ink-2">{formatDate(t.date)}</td>
                 <td className="td px-0 sm:px-2">
                   <div className="text-xs text-ink-l2 sm:hidden dark:text-ink-2">{formatDate(t.date)}</div>
-                  <div className="truncate" title={t.description ?? ''}>{t.description || '—'}</div>
+                  <div className="break-words">{t.description || '—'}</div>
                   {t.fx_amount != null && t.fx_currency && t.fx_currency !== t.account_currency && (
                     <div className="text-xs text-ink-l3 dark:text-ink-3">{moneyIn(t.fx_amount, t.fx_currency)}</div>
                   )}
@@ -301,9 +303,11 @@ function TripBreakdown({ trip, returnTo, onEdit, onDelete, onRemoveTxn }: Omit<R
                 <td className="td hidden w-1/5 text-xs text-ink-l2 sm:table-cell dark:text-ink-2">{t.category}</td>
                 <td className="td hidden w-1/5 text-xs text-ink-l2 md:table-cell dark:text-ink-2">{t.account_name}</td>
                 <td className="td w-28 px-1 text-right sm:w-36"><TripAmount transaction={t} /></td>
-                <td className="td w-7 px-0 text-right">
-                  <button className="p-1 text-ink-l3 hover:text-neg-deep dark:text-ink-3 dark:hover:text-neg"
-                    title="Remove from trip" aria-label={`Remove ${t.description} from trip`} onClick={() => onRemoveTxn(t.id)}>✕</button>
+                <td className="td w-11 p-0 text-right">
+                  <button type="button" className="icon-btn hover:text-neg-deep dark:hover:text-neg"
+                    title="Remove from trip" aria-label={`Remove ${t.description || 'entry'} from trip`} onClick={() => onRemoveTxn(t.id)}>
+                    <IconClose className="h-4 w-4" />
+                  </button>
                 </td>
               </tr>
             ))}

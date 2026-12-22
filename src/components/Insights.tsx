@@ -25,9 +25,9 @@ export const INSIGHT_SECTIONS: Record<InsightGroup, string> = {
 const TONE_CLASS: Record<NonNullable<Insight['tone']>, string> = {
   good: 'text-pos-deep dark:text-pos',
   bad: 'text-neg-deep dark:text-neg',
-  neutral: 'text-brass-deep dark:text-brass',
+  neutral: 'text-brand',
 };
-/** An insight with no tone is a plain fact — brass, like every other neutral figure. */
+/** Neutral figures use the accent color. */
 const toneClass = (t: Insight['tone']) => TONE_CLASS[t ?? 'neutral'];
 
 const groupOf = (i: Insight): InsightGroup => i.group ?? 'shape';

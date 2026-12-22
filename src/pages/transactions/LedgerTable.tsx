@@ -28,7 +28,7 @@ function TransferFlow({ entry: t, legs, accounts }: {
   const direction = accounts.get(t.account_id)?.type === 'external' ? 'India transfer'
     : other?.type === 'external' ? 'To India'
       : other ? (out ? 'To ' : 'From ') + other.name : out ? 'Transfer out' : 'Transfer in';
-  return <span className="text-trf-deep dark:text-trf" title={'Transfer group ' + shortGroup(t.transfer_group_id)}>
+  return <span className="transfer-flow text-trf-deep dark:text-trf" title={'Transfer group ' + shortGroup(t.transfer_group_id)}>
     {direction}
   </span>;
 }
@@ -106,15 +106,17 @@ export function LedgerTable({
   const columns = useMemo(() => [
     col.display({
       id: 'select',
-      header: ({ table }) => <input type="checkbox" className="h-4 w-4" aria-label="Select this page"
+      header: ({ table }) => <label className="ledger-check"><input type="checkbox" className="h-4 w-4" aria-label="Select this page"
         checked={table.getIsAllPageRowsSelected()}
         ref={el => { if (el) el.indeterminate = table.getIsSomePageRowsSelected(); }}
-        onChange={table.getToggleAllPageRowsSelectedHandler()} />,
+        onChange={table.getToggleAllPageRowsSelectedHandler()} /></label>,
       cell: ({ row, table }) => {
         const t = row.original;
         return <div className="flex items-center gap-1">
-          <input type="checkbox" className="h-4 w-4" aria-label={'Select ' + label(t)}
-            checked={row.getIsSelected()} onChange={row.getToggleSelectedHandler()} />
+          <label className="ledger-check">
+            <input type="checkbox" className="h-4 w-4" aria-label={'Select ' + label(t)}
+              checked={row.getIsSelected()} onChange={row.getToggleSelectedHandler()} />
+          </label>
           {t.type === 'expense' && <span className="ledger-grip" title="Drag to a trip or category" aria-hidden="true" draggable
             onDragStart={e => {
               e.dataTransfer.effectAllowed = 'move';
@@ -216,38 +218,46 @@ export function LedgerTable({
   const kind = selected[0]?.type;
   const singleKind = kind !== 'transfer' && selected.every(t => t.type === kind);
   const pageLabel = (pageIndex * pageSize + 1) + '–' + (pageIndex * pageSize + pageRows.length) + ' of ' + rows.length;
+  const primarySort = sorting[0];
 
   return <div className="ledger card" ref={top} tabIndex={-1} aria-label="Transaction list" role="region">
     {dragIds && <DropTargets trips={trips} categories={categories} count={dragIds.length}
       apply={set => { assign(dragIds, set); setDragIds(null); }} />}
-    {selected.length > 0 && <div className="sticky top-14 z-10 flex flex-wrap items-center gap-2 rounded-t-card border-b border-brass-line bg-surface-l3 px-3 py-2 dark:bg-surface-3 lg:top-0">
-      <span className="mr-2 font-semibold">{selected.length} selected</span>
-      {singleKind && <select className="input max-w-[174px] text-[13px]" aria-label="Assign category to selection" value=""
+    {selected.length > 0 && <div className="ledger-selection" role="group" aria-label="Selected transactions">
+      {singleKind && <select className="input" aria-label="Assign category to selection" value=""
         onChange={e => { if (e.target.value) assign(ids, { category: e.target.value }); }}>
-        <option value="">Change category…</option>
+        <option value="">Category…</option>
         {categories.filter(c => c.kind === kind).map(c => <option key={c.id}>{c.name}</option>)}
       </select>}
       {selected.every(t => t.type !== 'transfer' && !t.trip_splits?.length) &&
-        <select className="input max-w-[150px] text-[13px]" aria-label="Assign trip to selection" value=""
+        <select className="input" aria-label="Assign trip to selection" value=""
           onChange={e => { if (e.target.value) assign(ids, { trip_id: e.target.value === 'none' ? null : Number(e.target.value) }); }}>
-          <option value="">Assign trip…</option><option value="none">Remove trip</option>
+          <option value="">Trip…</option><option value="none">Remove trip</option>
           {trips.map(tr => <option key={tr.id} value={tr.id}>{tr.name}</option>)}
         </select>}
-      <button className="btn-danger ml-auto text-[13px]" onClick={() => remove(ids)}>Delete selected</button>
-      <button className="btn-ghost text-[13px]" onClick={() => setSelection({})}>Clear</button>
+      <div className="ledger-batch-actions">
+        <span className="mr-auto font-semibold" role="status">{selected.length} selected</span>
+        <button className="btn-danger" onClick={() => remove(ids)}>Delete<span className="sr-only"> selected</span></button>
+        <button className="btn-ghost" onClick={() => setSelection({})}>Clear</button>
+      </div>
     </div>}
     <div className="ledger-compact-tools">
-      <label className="flex items-center gap-2 text-[13px]">
+      <label className="flex min-h-11 items-center gap-2 text-[13px]">
         <input type="checkbox" className="h-4 w-4" checked={table.getIsAllPageRowsSelected()}
           ref={el => { if (el) el.indeterminate = table.getIsSomePageRowsSelected(); }}
           onChange={table.getToggleAllPageRowsSelectedHandler()} />Select page
       </label>
-      <select className="input w-auto" aria-label="Sort entries by" value={sorting[0]?.id + ':' + sorting[0]?.desc}
-        onChange={e => { const [id, desc] = e.target.value.split(':'); table.setSorting([{ id, desc: desc === 'true' }]); }}>
+      <select className="input" aria-label="Sort entries by" value={primarySort ? primarySort.id + ':' + primarySort.desc : ''}
+        onChange={e => {
+          const [id, desc] = e.target.value.split(':');
+          table.setSorting(id ? [{ id, desc: desc === 'true' }] : []);
+        }}>
         <option value="date:true">Newest first</option><option value="date:false">Oldest first</option>
         <option value="amount:true">Amount ↓</option><option value="amount:false">Amount ↑</option>
-        <option value="description:false">Description A–Z</option><option value="category:false">Category A–Z</option>
-        <option value="account:false">Account A–Z</option>
+        <option value="description:false">Description A–Z</option><option value="description:true">Description Z–A</option>
+        <option value="category:false">Category A–Z</option><option value="category:true">Category Z–A</option>
+        <option value="account:false">Account A–Z</option><option value="account:true">Account Z–A</option>
+        <option value="">Original order</option>
       </select>
     </div>
     <table className="ledger-grid">
@@ -259,6 +269,8 @@ export function LedgerTable({
             const text = flexRender(h.column.columnDef.header, h.getContext());
             return <th key={h.id} scope="col" data-col={h.column.id} className={cx('th', h.column.id === 'amount' && 'text-right')}
               aria-sort={!sorted ? undefined : sorted === 'asc' ? 'ascending' : 'descending'}>
+              {(h.column.getCanSort() || h.column.id === 'select') &&
+                <span className="ledger-column-name">{h.column.id === 'select' ? 'Selection' : text}</span>}
               {h.column.getCanSort() ?
                 <button className="inline-flex items-center gap-1 py-1 uppercase tracking-[0.07em] hover:underline" onClick={h.column.getToggleSortingHandler()}>
                   {text}{sorted && <span aria-hidden="true">{sorted === 'asc' ? '↑' : '↓'}</span>}
@@ -268,7 +280,7 @@ export function LedgerTable({
         </tr>)}
       </thead>
       <tbody>{pageRows.map(row => <tr key={row.id}
-        className={cx('tr-hover', row.getIsSelected() && 'bg-brass-dim', dragIds?.includes(row.original.id) && 'ledger-dragging')}>
+        className={cx('tr-hover', row.getIsSelected() && 'bg-brand-dim', dragIds?.includes(row.original.id) && 'ledger-dragging')}>
         {row.getVisibleCells().map(cell =>
           <td key={cell.id} data-col={cell.column.id} className="td">
             {flexRender(cell.column.columnDef.cell, cell.getContext())}
@@ -310,7 +322,7 @@ function DropTargets({ trips, categories, count, apply }: {
       {label}
     </span>
   );
-  return <div className="ledger-drops panel fixed inset-x-4 bottom-4 z-20 max-h-[50dvh] space-y-3 overflow-y-auto shadow-pop lg:left-[250px]">
+  return <div className="ledger-drops panel fixed z-20 max-h-[50dvh] space-y-3 overflow-y-auto shadow-pop">
     <strong>Assign {count} {count === 1 ? 'expense' : 'expenses'}</strong>
     <div className="flex flex-wrap gap-2">
       {chip('No trip', 'none', { trip_id: null })}

@@ -124,12 +124,11 @@ describe('transfers (rules 5, 6)', () => {
     expect(accountBalance(SECOND_WALLET, chain)).toBe(0);
   });
 
-  it('transfers never appear in spending or savings rate', () => {
+  it('transfers never change net flow or spending', () => {
     const s = monthlySummary(chain, '2032-06');
     expect(s.income).toBe(0);
     expect(s.spending).toBe(0);
     expect(s.net).toBe(0);
-    expect(s.savingsRate).toBeNull(); // income is 0 => "–"
     expect(spendingByCategory(chain, '2032-06')).toHaveLength(0);
   });
 
@@ -160,7 +159,7 @@ describe('spendingByCategory positive-magnitude contract (rule 6)', () => {
 
 // ---- monthly math (rule 9) -------------------------------------------------
 
-describe('monthly income/spend/net/savings-rate (rule 9)', () => {
+describe('monthly income/spend/net (rule 9)', () => {
   const txns = [
     tx({ date: '2032-06-01', account_id: 1, type: 'income', amount: 2000, category: 'Salary' }),
     tx({ date: '2032-06-02', account_id: 1, type: 'expense', amount: -650, category: 'Rent/Housing' }),
@@ -183,10 +182,10 @@ describe('monthly income/spend/net/savings-rate (rule 9)', () => {
     expect(monthlySummary(txns, '2032-06').spending).toBe(780);
   });
 
-  it('net and savings rate', () => {
+  it('reports the difference between income and spending', () => {
     const s = monthlySummary(txns, '2032-06');
     expect(s.net).toBe(2000 - 780);
-    expect(s.savingsRate).toBeCloseTo((2000 - 780) / 2000, 10);
+    expect(s).toEqual({ income: 2000, spending: 780, net: 1220 });
   });
 
   it('a refund entered as a positive expense reduces spending', () => {
@@ -194,9 +193,9 @@ describe('monthly income/spend/net/savings-rate (rule 9)', () => {
     expect(monthlySummary(withRefund, '2032-06').spending).toBe(780 - 50);
   });
 
-  it('savings rate is null when income is 0', () => {
+  it('reports negative net flow when spending with no income', () => {
     const noIncome = [tx({ date: '2032-06-01', type: 'expense', amount: -100 })];
-    expect(monthlySummary(noIncome, '2032-06').savingsRate).toBeNull();
+    expect(monthlySummary(noIncome, '2032-06').net).toBe(-100);
   });
 });
 

@@ -92,12 +92,12 @@ export function owedOnCards(accounts: Account[], transactions: Transaction[]): n
   return round2(total);
 }
 
-// ---- Monthly income / spending / net / savings rate (rule 6, 9) ------------
+// ---- Monthly income / spending / net (rule 6, 9) ---------------------------
 
 /**
  * Rule 6 + 9: transfers are EXCLUDED entirely. Fees and interest are ordinary
  * expense rows and ARE included. Refunds entered as positive expenses reduce
- * spending. savingsRate is null when income === 0 (render as "–").
+ * spending.
  */
 export function monthlySummary(transactions: Transaction[], ym?: string): MonthlySummary {
   let income = 0;
@@ -111,8 +111,7 @@ export function monthlySummary(transactions: Transaction[], ym?: string): Monthl
   income = round2(income);
   const spending = round2(-expenseSigned);
   const net = round2(income - spending);
-  const savingsRate = income === 0 ? null : net / income;
-  return { income, spending, net, savingsRate };
+  return { income, spending, net };
 }
 
 /** One MonthlySummary per given month, in the order provided. */

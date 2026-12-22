@@ -150,7 +150,7 @@ export function TransferModal({
         <label className="flex items-center gap-2 text-sm text-ink-l2 dark:text-ink-2">
           <input
             type="checkbox"
-            className="h-4 w-4 rounded border-hairline-light2 accent-brass"
+            className="h-4 w-4 rounded border-hairline-light2 accent-brand"
             checked={isCashAdvance}
             onChange={(e) => setIsCashAdvance(e.target.checked)}
           />
@@ -158,14 +158,13 @@ export function TransferModal({
         </label>
 
         <p className="rounded-lg bg-surface-l3 px-3 py-2 text-xs text-ink-l2 dark:bg-surface-2 dark:text-ink-2">
-          Sending to a Money Out account is treated as your savings moved abroad — a transfer, not
-          spending. If it was family support or consumption, reclassify it to an India Remittance
-          expense from the row's Edit dialog.
+          Money sent to a Money Out account is recorded as a transfer. For family support or
+          purchases, use Edit on the transaction to record an India Remittance expense.
         </p>
 
         {error && <ErrorNote error={error} />}
 
-        <div className="flex justify-end gap-2 pt-1">
+        <div className="modal-actions">
           <button type="button" className="btn-ghost" onClick={onClose}>
             Cancel
           </button>
@@ -331,7 +330,7 @@ function PlainEditModal({
 
         {error && <ErrorNote error={error} />}
 
-        <div className="flex justify-end gap-2 pt-1">
+        <div className="modal-actions">
           <button type="button" className="btn-ghost" onClick={onClose}>
             Cancel
           </button>
@@ -565,7 +564,7 @@ function TransferEditModal({
 
         {error && <ErrorNote error={error} />}
 
-        <div className="flex justify-end gap-2 pt-1">
+        <div className="modal-actions">
           <button type="button" className="btn-ghost" onClick={onClose}>
             Cancel
           </button>

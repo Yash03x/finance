@@ -1,4 +1,5 @@
 import { useViews } from '../components/Views';
+import { Link } from 'react-router-dom';
 import { useRef, useState } from 'react';
 import type { ChangeEvent, FormEvent } from 'react';
 import { api, useApi, useAction } from '../api/client';
@@ -9,6 +10,7 @@ import { Modal } from '../components/Modal';
 import { TrashPanel } from '../components/TrashPanel';
 import { IconPlus } from '../components/icons';
 import { todayISO } from '../lib/format';
+import { Appearance } from '../components/Appearance';
 
 const CSV_TABLES = [
   'accounts',
@@ -24,15 +26,17 @@ const CSV_TABLES = [
 
 export default function Settings() {
   const { view, navigation } = useViews('Settings sections', {
-    storage: 'Local data', backups: 'Backup & restore', categories: 'Categories', trash: 'Trash',
+    storage: 'Local data', appearance: 'Appearance', backups: 'Backup & restore', categories: 'Categories', trash: 'Trash',
   });
   return (
     <div>
       <PageHeader title="Settings" />
       {navigation}
+      {view === 'appearance' && <Appearance />}
       {view === 'storage' && <div className="space-y-4">
         <StoragePanel />
         <SnapshotsPanel />
+        <Link className="text-link" to="/goals">Optional goals tracker</Link>
       </div>}
       {view === 'backups' && <BackupPanel />}
       {view === 'categories' && <CategoriesPanel />}
@@ -195,7 +199,7 @@ function BackupPanel() {
             Restore from a backup file. This replaces all current data.
           </p>
           <div className="mt-2">
-            <label className="btn-outline cursor-pointer focus-within:outline focus-within:outline-2 focus-within:outline-brass">
+            <label className="btn-outline cursor-pointer focus-within:outline focus-within:outline-2 focus-within:outline-brand">
               Choose backup file…
               <input
                 ref={fileRef}

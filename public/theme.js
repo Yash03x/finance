@@ -3,13 +3,10 @@
 // scripts entirely — no script-src 'unsafe-inline' needed in production.
 (function () {
   try {
-    var t = localStorage.getItem('theme');
-    if (t === 'light') {
-      document.documentElement.classList.remove('dark');
-      document.querySelector('meta[name=theme-color]').content = '#f3f0e9';
-    }
-    else document.documentElement.classList.add('dark');
+    var root = document.documentElement;
+    root.classList.toggle('dark', localStorage.getItem('theme') !== 'light');
+    root.dataset.palette = localStorage.getItem('palette') === 'classic' ? 'classic' : 'ink';
   } catch (e) {
-    /* localStorage unavailable — default (dark) class from HTML stands. */
+    /* The HTML defaults also work when storage is disabled. */
   }
 })();

@@ -49,7 +49,7 @@ export function KpiCard({
   label: ReactNode;
   value: ReactNode;
   sub?: ReactNode;
-  tone?: 'neutral' | 'pos' | 'neg' | 'warn' | 'brass';
+  tone?: 'neutral' | 'pos' | 'neg' | 'warn' | 'brand';
   hero?: boolean;
 }) {
   const toneClass =
@@ -59,12 +59,12 @@ export function KpiCard({
         ? 'text-neg-deep dark:text-neg'
         : tone === 'warn'
           ? 'text-warn-deep dark:text-warn'
-          : tone === 'brass'
-            ? 'text-brass-deep dark:text-brass'
+          : tone === 'brand'
+            ? 'text-brand'
             : 'text-ink-l1 dark:text-ink-1';
   return (
     <div className={cx(hero ? 'card-hero' : 'card', 'kpi')}>
-      <div className={cx('text-[13px] font-medium', hero ? 'text-brass-deep dark:text-brass' : 'text-ink-l2 dark:text-ink-2')}>{label}</div>
+      <div className={cx('text-[13px] font-medium', hero ? 'text-brand' : 'text-ink-l2 dark:text-ink-2')}>{label}</div>
       <div
         className={cx(
           'kpi-value mt-2 font-semibold tabular-nums',
@@ -102,7 +102,7 @@ export function Badge({ children, tone = 'slate' }: { children: ReactNode; tone?
 type BadgeTone = 'slate' | 'indigo' | 'green' | 'red' | 'amber' | 'violet';
 const BADGE_TONES: Record<BadgeTone, string> = {
   slate: 'bg-surface-l3 text-ink-l2 dark:bg-surface-3 dark:text-ink-2',
-  indigo: 'bg-brass-dim text-brass-deep dark:text-brass',
+  indigo: 'bg-brand-dim text-brand',
   green: 'bg-pos-dim text-pos-deep dark:text-pos',
   red: 'bg-neg-dim text-neg-deep dark:text-neg',
   amber: 'bg-warn-dim text-warn-deep dark:text-warn',
@@ -132,7 +132,7 @@ export function Field({
 export function Spinner({ label }: { label?: string }) {
   return (
     <div role="status" className="flex items-center gap-2 py-8 text-sm text-ink-l2 dark:text-ink-2">
-      <span className="h-4 w-4 motion-safe:animate-spin rounded-full border-2 border-hairline-light2 border-t-brass dark:border-hairline-2" />
+      <span className="h-4 w-4 motion-safe:animate-spin rounded-full border-2 border-hairline-light2 border-t-brand dark:border-hairline-2" />
       {label ?? 'Loading…'}
     </div>
   );

@@ -100,7 +100,7 @@ export default function Reports() {
                         onClick={() => setOpenYear(openYear === y.year ? null : y.year)}
                       >
                         <td className="td">
-                          <button className="inline-flex min-h-8 items-center gap-1 font-semibold text-[var(--accent)]"
+                          <button className="inline-flex min-h-[var(--target-size)] items-center gap-1 font-semibold text-[var(--accent)]"
                             aria-label={`Spending breakdown for ${y.year}`} aria-expanded={openYear === y.year}
                             onClick={event => { event.stopPropagation(); setOpenYear(openYear === y.year ? null : y.year); }}>
                             <IconChevron className={cx('h-4 w-4', openYear === y.year && 'rotate-90')} />{y.year}
@@ -173,7 +173,7 @@ export default function Reports() {
                 </ResponsiveContainer>
                 <p className="mt-2 text-xs text-ink-l3 dark:text-ink-3">
                   Income {eur(cashflowQ.data.totals.income)} → spending {eur(cashflowQ.data.totals.spending)}, to India{' '}
-                  {eur(cashflowQ.data.totals.india)}, saved {eur(cashflowQ.data.totals.saved)} (through{' '}
+                  {eur(cashflowQ.data.totals.india)}, net flow {eur(cashflowQ.data.totals.netFlow)} (through{' '}
                   {cashflowQ.data.completeThrough ? formatMonth(cashflowQ.data.completeThrough) : 'now'}).
                 </p>
               </>
@@ -343,9 +343,9 @@ function FriendLedger({ rows }: { rows: FriendLedgerRow[] }) {
 
 /** Color a Sankey node/flow by what it represents. */
 function sankeyColor(name: string, index?: number): string {
-  if (index === 0 || name === 'Income') return CHART.brass; // brass source
+  if (index === 0 || name === 'Income') return CHART.accent;
   if (name === 'To India') return CHART.transfer; // transfer
-  if (name === 'Saved') return CHART.pos; // saved
+  if (name === 'Net flow') return CHART.pos;
   return CHART.neg; // spending category
 }
 
@@ -372,8 +372,7 @@ function SankeyNode(props: any) {
   );
 }
 
-/** Each flow ribbon is tinted by its destination and drawn opaque enough to read
- *  on the warm-paper (light) background — the flat 22%-brass links were invisible. */
+/** Give each ribbon its destination color so flows stay distinct on light backgrounds. */
 function SankeyLink(props: any) {
   const { sourceX, sourceY, sourceControlX, targetControlX, targetX, targetY, linkWidth, index, payload, nodes } = props;
   const tgt = payload?.target;

@@ -54,7 +54,7 @@ it('caps monthly reports at confirmed coverage while retaining live totals and s
       ('2026-02-06',3,'expense',-300,'Groceries'), ('2026-02-06',3,'expense',-500,'Family Support'),
       ('2026-03-01',1,'expense',-80,'Interest Paid')`);
 
-  expect(getCashflow(db).totals).toEqual({ income: 1000, spending: 32, india: 50, saved: 918 });
+  expect(getCashflow(db).totals).toEqual({ income: 1000, spending: 32, india: 50, netFlow: 918 });
   expect(getFinancingCosts(db).totals).toEqual({ interest: 0, cardFees: 2, remitFees: 0, all: 2 });
   expect(getRunway(db)).toMatchObject({ salary: 1000, medianSpend: 32, currentNetLiquid: 838 });
   expect(getOverview(db)).toMatchObject({ monthIsPartial: true, month: { spending: 80 }, allTime: { spending: 32 } });

@@ -1,0 +1,156 @@
+@layer components {
+  .view-head .btn-ghost { font-size: .8125rem; }
+  .cycle-pair { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .cycle-pair > :first-child { padding-bottom: var(--panel-pad); }
+  .cycle-pair > :last-child { border-top: 1px solid var(--rule); padding-top: var(--panel-pad); }
+  .cycle-impact {
+    align-items: center;
+    border-block: 1px solid var(--rule);
+    padding-block: 1rem;
+    margin-bottom: var(--section-gap);
+  }
+  .cycle-impact h2 svg { flex-shrink: 0; }
+  .result-jump { min-height: var(--target-size); margin-top: .5rem; }
+  .slider-ends { @apply flex items-center justify-between gap-1 text-center text-[13px]; }
+  .slider-ends .text-link { min-width: var(--target-size); min-height: var(--target-size); }
+  .slider-ends .text-link:last-child { justify-content: flex-end; }
+  .renewal-toggle { min-height: var(--target-size); padding-block: .75rem; font-weight: 500; }
+  @container workspace (width < 46rem) {
+    .view-head {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 0 var(--inline-gap);
+      margin-bottom: var(--group-gap);
+    }
+    .view-head > div:first-child { display: contents; }
+    .view-head .page-actions { grid-area: 1 / 2; gap: 0; }
+    .view-head .page-subtitle { grid-column: 1 / -1; margin: 0; }
+    .view-head .btn-ghost { padding-inline: .5rem; min-width: var(--target-size); }
+    .view-head .ledger-refresh span { @apply sr-only; }
+    .view-tabs { margin-bottom: var(--group-gap); }
+    .cycle-impact > :first-child { padding-bottom: .5rem; }
+    .cycle-impact > :last-child { padding-top: .5rem; border-top: 0; }
+  }
+  @container workspace (width < 23rem) {
+    .view-head .plan-reset svg { display: none; }
+    .view-head .plan-reset { padding-inline: .25rem; }
+    .view-head .page-title { font-size: 1.5rem; }
+  }
+  @container workspace (min-width: 46rem) {
+    .cycle-pair { grid-template-columns: var(--tracks); }
+    .cycle-pair > :first-child { grid-column: span 12; padding: 0 1.5rem 0 0; }
+    .cycle-pair > :last-child { grid-column: span 12; border: 0; border-left: 1px solid var(--rule); padding: 0 0 0 1.5rem; }
+    .cycle-impact {
+      @apply rounded-card border;
+      background: var(--panel);
+      border-color: var(--rule);
+      padding: var(--panel-pad);
+    }
+    .cycle-impact > :first-child { grid-column: span 10; }
+    .cycle-impact > :last-child { grid-column: span 14; }
+    .result-jump { display: none; }
+  }
+  .plan-slider {
+    @apply block h-10 w-full cursor-pointer appearance-none disabled:cursor-not-allowed disabled:opacity-60;
+    background: linear-gradient(var(--accent), var(--accent)) left center no-repeat,
+      linear-gradient(var(--control-border), var(--control-border)) left center no-repeat;
+  }
+  .plan-slider::-webkit-slider-thumb {
+    @apply h-5 w-5 appearance-none rounded-full border-2;
+    background: var(--accent);
+    border-color: var(--paper);
+    box-shadow: 0 0 0 1px var(--accent);
+  }
+  .plan-slider::-moz-range-thumb {
+    @apply h-4 w-4 rounded-full border-2;
+    background: var(--accent);
+    border-color: var(--paper);
+    box-shadow: 0 0 0 1px var(--accent);
+  }
+  @media (forced-colors: active) {
+    .plan-slider::-webkit-slider-thumb { appearance: auto; }
+    .plan-slider { appearance: auto; }
+  }
+
+  .dashboard-stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--section-gap); }
+  .plan-overview, .dashboard-split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--section-gap);
+  }
+  .plan-overview {
+    padding-block: 1rem;
+    border-block: 1px solid var(--border);
+  }
+  .plan-remaining { padding-bottom: 1rem; border-bottom: 1px solid var(--rule); }
+  .plan-figure { @apply mb-4 mt-2 font-display text-[2.5rem] font-bold leading-[1.12] tracking-[-0.03em]; }
+  .plan-checkpoints { margin-top: var(--group-gap); font-size: .8125rem; }
+  .plan-checkpoints > div { @apply flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-t py-2; border-color: var(--rule); }
+  .plan-checkpoints dt, .plan-checkpoints dd span { color: var(--muted); font-weight: 400; }
+  .plan-checkpoints dd { font-weight: 600; }
+  .plan-navigation { @apply flex flex-wrap items-center justify-between gap-x-4; }
+  .plan-navigation a { min-height: var(--target-size); }
+  .balance-steps { min-width: 0; align-self: center; }
+  .balance-chart { height: 9rem; }
+  @container workspace (min-width: 36rem) {
+    .plan-overview { @apply rounded-card; border: 1px solid var(--border); padding: var(--panel-pad); background: var(--panel); }
+    .balance-chart { height: 11rem; }
+  }
+  @container workspace (min-width: 46rem) {
+    .plan-overview { grid-template-columns: var(--tracks); column-gap: 0; }
+    .plan-remaining {
+      grid-column: span 10;
+      padding: 0 var(--panel-pad) 0 0;
+      border-bottom: 0;
+      border-right: 1px solid var(--rule);
+    }
+    .balance-steps {
+      grid-column: span 14;
+      padding-left: var(--panel-pad);
+      align-self: stretch;
+      display: flex;
+      flex-direction: column;
+    }
+    .balance-chart { height: 12rem; flex: 1 0 auto; max-height: 16rem; }
+  }
+  @container workspace (min-width: 54rem) {
+    .dashboard-split { grid-template-columns: var(--tracks); }
+    .dashboard-split > :first-child { grid-column: span 14; }
+    .dashboard-split > :last-child { grid-column: span 10; }
+    .dashboard-split > :only-child { grid-column: 1 / -1; }
+  }
+  @container workspace (min-width: 62rem) {
+    .plan-overview { padding: 1.5rem; }
+    .plan-figure { font-size: 3rem; }
+    .balance-chart { height: 13rem; }
+  }
+  .plan-meter {
+    @apply h-3.5 flex-1;
+    background: var(--border);
+    mask: repeating-linear-gradient(to right, black 0 4px, transparent 4px 8px);
+  }
+
+  .cash-flow { container: cash-flow / inline-size; }
+  .flow-totals {
+    display: grid;
+    gap: var(--inline-gap);
+    padding-block: 1rem;
+    margin-block: 1rem;
+    border-block: 1px solid var(--rule);
+  }
+  .flow-totals > div { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
+  .flow-totals dd { text-align: right; font-size: 1rem; }
+  @container cash-flow (min-width: 24rem) {
+    .flow-totals { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; }
+    .flow-totals > div { display: block; padding-right: .75rem; }
+    .flow-totals > div + div { border-left: 1px solid var(--rule); padding-left: .75rem; }
+    .flow-totals > div:last-child { padding-right: 0; }
+    .flow-totals dd { text-align: left; }
+  }
+  @container cash-flow (min-width: 30rem) {
+    .flow-totals dd { font-size: 1.125rem; }
+  }
+  @container cash-flow (width < 20rem) {
+    .cash-flow .segments > button { padding-inline: .5rem; }
+  }
+}

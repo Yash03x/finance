@@ -1,0 +1,111 @@
+@layer components {
+  .trip-head { margin-bottom: var(--group-gap); }
+  .trip-overview {
+    @apply flex flex-wrap items-center justify-between gap-x-4;
+    padding-block: .5rem;
+    border-top: 1px solid var(--rule);
+  }
+  .trip-overview .text-link, .trip-detail > .text-link { min-height: var(--target-size); }
+  .trip-filters {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) repeat(2, minmax(10rem, 13rem));
+    gap: var(--group-gap);
+    margin-bottom: var(--section-gap);
+  }
+  .daily-compact { display: none; }
+  .trip-detail { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--section-gap); }
+  .trip-detail > .text-link { justify-self: start; margin-bottom: calc(-1 * var(--group-gap)); }
+  .trip-detail .segments { justify-self: start; }
+  .trip-detail .page-head { margin-bottom: 0; }
+  .trip-breakdown { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--section-gap); }
+  .trip-details summary { color: var(--accent); padding-block: .75rem; min-height: var(--target-size); }
+  .trip-details .trip-breakdown + .panel { margin-top: var(--section-gap); }
+  @container workspace (min-width: 46rem) {
+    .trip-breakdown { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @container workspace (width < 38rem) {
+    .trip-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .25rem; }
+    .trip-head > div:first-child { display: contents; }
+    .trip-head .page-actions { grid-area: 1 / 2; }
+    .trip-head .page-subtitle { grid-column: 1 / -1; }
+    .trip-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--inline-gap); }
+    .trip-filters label { grid-column: 1 / -1; }
+    .trip-filters select { font-size: .875rem; }
+  }
+  @container workspace (width < 31rem) {
+    /* Together the visible columns must fill the four-column span of an expanded row. */
+    .trip-costs > :is(thead, tbody) > tr > :nth-child(4) { display: none; }
+    .trip-costs > thead > tr > th:first-child { width: 60%; }
+    .trip-costs > thead > tr > th:nth-child(3) { width: 40%; padding-right: .75rem; }
+    .trip-costs > tbody > tr > td:nth-child(3) { padding: .5rem .75rem .5rem 0; font-size: .875rem; }
+    .trip-name { font-size: .875rem; }
+    .daily-compact { display: block; color: var(--muted); font-size: .75rem; font-weight: 400; margin-top: .25rem; }
+  }
+  .record-list { container: records / inline-size; }
+  .record-list > table { width: 100%; }
+  .record-list > table > thead { border-block: 1px solid var(--rule); }
+  .record-list > table > tbody > tr > td { overflow-wrap: anywhere; }
+  @container records (min-width: 46rem) and (width < 56rem) {
+    .record-list :is(.td, .th) { padding-inline: .5rem; }
+    .record-list .th { letter-spacing: .025em; }
+  }
+  @container records (width < 46rem) {
+    .record-list > table, .record-list > table > tbody { display: block; min-width: 0; }
+    .record-list > table > thead { @apply sr-only; }
+    .record-list > table > tbody > tr { display: grid; grid-template-columns: minmax(0,1fr); padding: .75rem 0; }
+    .record-list > table > tbody > tr > td {
+      padding: .25rem 0; max-width: none; width: auto; overflow: visible; text-align: left; white-space: normal;
+    }
+    .record-list > table > tbody > tr > td:first-child { font-weight: 600; font-size: 15px; }
+    .record-list > table > tbody > tr > td[data-label] { text-align: right; }
+    .record-list > table > tbody > tr > td[data-label]::before {
+      content: attr(data-label); float: left; margin-right: .75rem; font-size: 13px; font-weight: 400; color: var(--muted);
+    }
+    .record-list > table > tbody > tr > td[data-label]::after { content: ''; display: table; clear: both; }
+  }
+  @container records (min-width: 30rem) and (width < 46rem) {
+    .record-list > table > tbody > tr {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: 1.5rem;
+    }
+    .record-list > table > tbody > tr > td:not([data-label]) { grid-column: 1 / -1; }
+  }
+  .month-list { container: months / inline-size; }
+  .month-row, .month-head {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--inline-gap);
+    padding: var(--group-gap) 1rem;
+  }
+  .month-head { display: none; padding-block: 0 .5rem; }
+  .month-row { font-size: .8125rem; list-style: none; }
+  .month-row::-webkit-details-marker { display: none; }
+  .month-row:focus-visible { outline-offset: -3px; }
+  .month-label { grid-column: 1 / -1; }
+  @container months (min-width: 30rem) {
+    .month-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+  @container months (min-width: 49rem) {
+    .month-row, .month-head {
+      display: grid;
+      grid-template-columns: minmax(0, 1.5fr) repeat(6, minmax(0, 1fr));
+      align-items: center;
+      text-align: right;
+    }
+    .month-label { grid-column: auto; }
+    .month-field { @apply sr-only; }
+  }
+  .account-row {
+    @apply grid items-center gap-x-4 gap-y-3 py-4;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .account-row > * { min-width: 0; overflow-wrap: anywhere; }
+  .account-actions { grid-column: 1 / -1; }
+  @container workspace (min-width: 42rem) and (width < 52rem) {
+    .account-row { grid-template-columns: minmax(0, 1.4fr) repeat(3, minmax(0, 1fr)); }
+  }
+  @container workspace (min-width: 52rem) {
+    .account-actions { grid-column: auto; }
+    .account-row { grid-template-columns: minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr) minmax(0,0.9fr) 12rem; }
+  }
+}

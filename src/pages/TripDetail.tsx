@@ -31,6 +31,7 @@ export default function TripDetail() {
 }
 
 function TripView({ trip, onChanged }: { trip: ReportTrip; onChanged: () => void }) {
+  const payday = useApi(api.payday, [trip]);
   const returnTo = useLocation().state?.returnTo;
   const back = returnTo ? `/trips?${returnTo}` : '/trips';
   const [selectedCurrency, setSelectedCurrency] = useState('EUR');
@@ -69,82 +70,9 @@ function TripView({ trip, onChanged }: { trip: ReportTrip; onChanged: () => void
     .map(date => date && displayDate(date)).filter(Boolean).join(' – ');
   const label = [trip.country, dates, days ? `${days} ${days === 1 ? 'day' : 'days'}` : null].filter(Boolean).join(' · ');
 
-  return (
-    <div className="space-y-4">
-      <Link to={back} className="text-link">← Trips</Link>
-      <PageHeader title={trip.displayName ?? trip.name} subtitle={label} />
-
-      <section className="panel flex flex-wrap items-center justify-between gap-4" aria-label="Overall trip cost">
-        <dl className="flex flex-wrap items-baseline gap-x-8 gap-y-3">
-          <div>
-            <dt className="label">Your cost</dt>
-            <dd className="text-[28px] font-semibold leading-tight tracking-tight">{netEur === null ? 'Rate needed' : eur(netEur)}</dd>
-          </div>
-          {perDayEur !== null && <div>
-            <dt className="label">Per day</dt>
-            <dd className="text-[22px] font-semibold leading-tight tracking-tight">{eur(perDayEur)}</dd>
-          </div>}
-        </dl>
-        <div className="max-w-sm text-[13px] leading-relaxed text-[var(--muted)]">
-          {netEur === null ? (
-            <p role="status" className="text-warn-deep dark:text-warn">Some exchange rates are missing. Check the billed amounts below.</p>
-          ) : (
-            <p>After refunds and reimbursements across all accounts.
-              {trip.byAccountCurrency.some(c => c.currency === 'INR') && ' INR amounts use historical ECB rates.'}
-            </p>
-          )}
-          <p>{trip.count} posted {trip.count === 1 ? 'transaction' : 'transactions'}</p>
-        </div>
-      </section>
-      <TripHolds trip={trip} />
-      {trip.notes && <p className="whitespace-pre-line text-[var(--muted)] [overflow-wrap:anywhere]">{trip.notes}</p>}
-
-      {trip.byAccountCurrency.length > 1 && (
-        <div role="group" className="segments" aria-label="Account currency for the breakdown">
-          {trip.byAccountCurrency.map(c => (
-            <button key={c.currency} type="button" aria-pressed={view.currency === c.currency}
-              onClick={() => setSelectedCurrency(c.currency)}>{c.currency} accounts</button>
-          ))}
-        </div>
-      )}
-
-      {/* Budget vs actual + pace */}
-      {budget && (
-        <Panel title="Budget · EUR accounts">
-          <div className="flex items-baseline justify-between text-[13px]">
-            <span className="text-ink-l2 dark:text-ink-2">
-              spent <span className="font-semibold tabular-nums text-ink-l1 dark:text-ink-1">{money(view.total)}</span> of{' '}
-              <span className="tabular-nums">{money(budget)}</span>
-            </span>
-            <span
-              className={cx(
-                'font-mono text-xs tabular-nums',
-                view.total > budget ? 'font-semibold text-neg-deep dark:text-neg' : 'text-ink-l3 dark:text-ink-3',
-              )}
-            >
-              {Math.round((view.total / budget) * 100)}%
-            </span>
-          </div>
-          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-surface-l3 dark:bg-surface-3">
-            <div
-              className={cx('h-full rounded-full', view.total > budget ? 'bg-neg' : 'bg-brass')}
-              style={{ width: `${Math.min(100, Math.max(0, (view.total / budget) * 100))}%` }}
-            />
-          </div>
-          {pace && (
-            <p className="mt-2 text-xs text-ink-l3 dark:text-ink-3">
-              Day {pace.elapsed} of {days} — prorated budget {money(pace.prorated)} ·{' '}
-              <span className={pace.over ? 'font-semibold text-neg-deep dark:text-neg' : 'text-pos-deep dark:text-pos'}>
-                {pace.over
-                  ? `${money(view.total - pace.prorated)} over pace`
-                  : `${money(pace.prorated - view.total)} under pace`}
-              </span>
-            </p>
-          )}
-        </Panel>
-      )}
-
-      <div className="grid gap-4 md:grid-cols-2">
+  const breakdown = (
+    <>
+      <div className="trip-breakdown">
         <Panel title={`By category · ${view.currency}`}>
           {categoryTotal === 0 ? (
             <EmptyState title={view.net < 0 ? 'Only credits in this currency' : 'No net category spending'} />
@@ -197,7 +125,7 @@ function TripView({ trip, onChanged }: { trip: ReportTrip; onChanged: () => void
         </Panel>
       </div>
 
-      {byDay.length > 0 && (
+      {byDay.length > 1 && (
         <Panel title={`Posted by date · ${view.currency}`}>
           <div className="h-48">
             <ResponsiveContainer width="100%" height="100%">
@@ -208,11 +136,102 @@ function TripView({ trip, onChanged }: { trip: ReportTrip; onChanged: () => void
                 <YAxis width={48} tick={CHART_TICK} tickLine={false} axisLine={false} />
                 <Tooltip cursor={CHART_CURSOR} contentStyle={CHART_TOOLTIP} labelStyle={CHART_TOOLTIP_LABEL}
                   formatter={(v: number) => [money(v), 'Net cost']} labelFormatter={d => displayDate(d as string)} />
-                <Bar dataKey="amount" fill={CHART.brass} maxBarSize={54} radius={[3, 3, 0, 0]} isAnimationActive={false} />
+                <Bar dataKey="amount" fill={CHART.accent} maxBarSize={54} radius={[3, 3, 0, 0]} isAnimationActive={false} />
               </BarChart>
             </ResponsiveContainer>
           </div>
         </Panel>
+      )}
+    </>
+  );
+
+  return (
+    <div className="trip-detail">
+      <Link to={back} className="text-link">← Trips</Link>
+      <PageHeader title={trip.displayName ?? trip.name} subtitle={label} />
+
+      <section className="panel flex flex-wrap items-center justify-between gap-4" aria-label="Overall trip cost">
+        <dl className="flex flex-wrap items-baseline gap-x-8 gap-y-3">
+          <div>
+            <dt className="label">Your cost</dt>
+            <dd className="text-[28px] font-semibold leading-tight tracking-tight">{netEur === null ? 'Rate needed' : eur(netEur)}</dd>
+          </div>
+          {perDayEur !== null && <div>
+            <dt className="label">Per day</dt>
+            <dd className="text-[22px] font-semibold leading-tight tracking-tight">{eur(perDayEur)}</dd>
+          </div>}
+        </dl>
+        <div className="max-w-sm text-[13px] leading-relaxed text-[var(--muted)]">
+          {netEur === null ? (
+            <p role="status" className="text-warn-deep dark:text-warn">Some exchange rates are missing. Check the billed amounts below.</p>
+          ) : (
+            <p>After refunds and reimbursements across all accounts.
+              {trip.byAccountCurrency.some(c => c.currency === 'INR') && ' INR amounts use historical ECB rates.'}
+            </p>
+          )}
+          <p>{trip.count} posted {trip.count === 1 ? 'transaction' : 'transactions'}</p>
+        </div>
+      </section>
+      <TripHolds trip={trip} />
+      {payday.data?.commitments.filter(c => c.tripId === trip.id && c.remaining > 0).map(c =>
+        <section key={c.label} className="commitment-line">
+          <div><strong>{c.label} · {eur(c.remaining/100)} remaining</strong>
+            <p>{eur(c.paid/100)} of {eur(c.total/100)} paid. Due {displayDate(c.date)} from {c.wallet}.</p></div>
+          <div><Link className="text-link" to="/forecast/year">View in forecast</Link>
+            <p>The remaining amount is excluded from recorded trip costs.</p></div>
+        </section>)}
+      {trip.notes && <p className="whitespace-pre-line text-[var(--muted)] [overflow-wrap:anywhere]">{trip.notes}</p>}
+
+      {trip.byAccountCurrency.length > 1 && (
+        <div role="group" className="segments" aria-label="Account currency for the breakdown">
+          {trip.byAccountCurrency.map(c => (
+            <button key={c.currency} type="button" aria-pressed={view.currency === c.currency}
+              onClick={() => setSelectedCurrency(c.currency)}>{c.currency} accounts</button>
+          ))}
+        </div>
+      )}
+
+      {/* Budget vs actual + pace */}
+      {budget && (
+        <Panel title="Budget · EUR accounts">
+          <div className="flex items-baseline justify-between text-[13px]">
+            <span className="text-ink-l2 dark:text-ink-2">
+              spent <span className="font-semibold tabular-nums text-ink-l1 dark:text-ink-1">{money(view.total)}</span> of{' '}
+              <span className="tabular-nums">{money(budget)}</span>
+            </span>
+            <span
+              className={cx(
+                'font-mono text-xs tabular-nums',
+                view.total > budget ? 'font-semibold text-neg-deep dark:text-neg' : 'text-ink-l3 dark:text-ink-3',
+              )}
+            >
+              {Math.round((view.total / budget) * 100)}%
+            </span>
+          </div>
+          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-surface-l3 dark:bg-surface-3">
+            <div
+              className={cx('h-full rounded-full', view.total > budget ? 'bg-neg' : 'bg-brand')}
+              style={{ width: `${Math.min(100, Math.max(0, (view.total / budget) * 100))}%` }}
+            />
+          </div>
+          {pace && (
+            <p className="mt-2 text-xs text-ink-l3 dark:text-ink-3">
+              Day {pace.elapsed} of {days} — prorated budget {money(pace.prorated)} ·{' '}
+              <span className={pace.over ? 'font-semibold text-neg-deep dark:text-neg' : 'text-pos-deep dark:text-pos'}>
+                {pace.over
+                  ? `${money(view.total - pace.prorated)} over pace`
+                  : `${money(pace.prorated - view.total)} under pace`}
+              </span>
+            </p>
+          )}
+        </Panel>
+      )}
+
+      {assigned.length > 2 ? breakdown : assigned.length > 0 && (
+        <details className="trip-details">
+          <summary className="font-medium">Cost breakdown · {view.currency}</summary>
+          {breakdown}
+        </details>
       )}
 
       <Panel

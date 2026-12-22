@@ -53,7 +53,7 @@ function ProgressBar({ progress }: { progress: number }) {
   return (
     <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-surface-l3 dark:bg-surface-3">
       <div
-        className={cx('h-full rounded-full transition-all', done ? 'bg-pos' : 'bg-brass')}
+        className={cx('h-full rounded-full transition-all', done ? 'bg-pos' : 'bg-brand')}
         style={{ width: `${width}%` }}
       />
     </div>

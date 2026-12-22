@@ -15,10 +15,10 @@ export function getAccounts(db: Db, book: 'EU' | 'IN' | 'all' = 'EU'): Account[]
   return db.prepare('SELECT * FROM accounts WHERE book = ? ORDER BY sort_order, id').all(book) as Account[];
 }
 
-export function getCardAuthorizations(db: Db, includePosted = false): CardAuthorization[] {
+export function getCardAuthorizations(db: Db, includePosted = false, includeOtherAccounts = false): CardAuthorization[] {
   return db.prepare(`SELECT p.* FROM card_authorizations p JOIN accounts a ON a.id=p.account_id
-    WHERE (p.status='pending' OR (? = 1 AND p.status='posted')) AND a.book='EU' AND a.type='credit_card'
-    ORDER BY p.date DESC, p.id DESC`).all(includePosted ? 1 : 0) as CardAuthorization[];
+    WHERE (p.status='pending' OR (? = 1 AND p.status='posted')) AND a.book='EU' AND (a.type='credit_card' OR ? = 1)
+    ORDER BY p.date DESC, p.id DESC`).all(includePosted ? 1 : 0, includeOtherAccounts ? 1 : 0) as CardAuthorization[];
 }
 
 export function getAccountsWithBalances(db: Db): AccountWithBalance[] {

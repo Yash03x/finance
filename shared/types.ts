@@ -198,8 +198,6 @@ export interface MonthlySummary {
   income: number;
   spending: number;
   net: number;
-  /** null when income === 0 (render as "–"). */
-  savingsRate: number | null;
 }
 
 export interface MonthlyPoint extends MonthlySummary {

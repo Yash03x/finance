@@ -19,7 +19,7 @@ export function QuickAdd({
 }: {
   accounts: AccountWithBalance[];
   categories: Category[];
-  onAdded: () => void;
+  onAdded?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const [repeat, setRepeat] = useState(false);
@@ -78,7 +78,7 @@ export function QuickAdd({
       });
       setAmount('');
       setDescription('');
-      onAdded();
+      onAdded?.();
       if (repeat) {
         setCount(c => c + 1);
         amountRef.current?.focus();
@@ -106,23 +106,22 @@ export function QuickAdd({
         setDescription('');
         setRepeat(false);
       }}>
-        <IconPlus className="h-4 w-4" /><span>Add<span className="max-[370px]:sr-only"> transaction</span></span>
+        <IconPlus className="h-4 w-4" /><span>Add<span className="quick-add-label"> transaction</span></span>
       </button>
       <Modal open={open} onClose={() => setOpen(false)} title="Add transaction" busy={saving}>
       {!accounts.length ? <Link to="/accounts" className="text-link">Create an account first →</Link> : (
       <form onSubmit={submit} autoComplete="off">
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Date">
-            <input name="date" type="date" required className="input" value={date} onChange={(e) => setDate(e.target.value)} />
-          </Field>
-          <Field label="Account">
-            <select name="account" className="input" value={accountId} onChange={(e) => setAccountId(e.target.value)}>
-              {accounts.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                </option>
-              ))}
-            </select>
+        <div className="quick-add-fields">
+          <Field label="Amount (€)">
+            <input
+              ref={amountRef}
+              name="amount"
+              type="text" required inputMode="decimal"
+              className="input tabular-nums"
+              value={amount}
+              placeholder="0,00"
+              onChange={(e) => setAmount(e.target.value)}
+            />
           </Field>
           <Field label="Type">
             <select
@@ -136,6 +135,27 @@ export function QuickAdd({
               <option value="income">Income</option>
             </select>
           </Field>
+          <Field label="Date">
+            <input name="date" type="date" required className="input" value={date} onChange={(e) => setDate(e.target.value)} />
+          </Field>
+          <Field label="Account">
+            <select name="account" className="input" value={accountId} onChange={(e) => setAccountId(e.target.value)}>
+              {accounts.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Description" className="input-description">
+            <input
+              name="description"
+              className="input"
+              value={description}
+              placeholder="What was it?"
+              onChange={(e) => setDescription(e.target.value)}
+            />
+          </Field>
           <Field label="Category">
             <select name="category" className="input" value={categoryName} onChange={(e) => setCategoryName(e.target.value)}>
               <option value="">Uncategorized</option>
@@ -146,27 +166,7 @@ export function QuickAdd({
               ))}
             </select>
           </Field>
-          <Field label="Description" className="sm:col-span-2">
-            <input
-              name="description"
-              className="input"
-              value={description}
-              placeholder="What was it?"
-              onChange={(e) => setDescription(e.target.value)}
-            />
-          </Field>
-          <Field label="Amount (€)">
-            <input
-              ref={amountRef}
-              name="amount"
-              type="text" required inputMode="decimal"
-              className="input tabular-nums"
-              value={amount}
-              placeholder="0,00"
-              onChange={(e) => setAmount(e.target.value)}
-            />
-          </Field>
-          <label className="flex items-center gap-2 self-end py-2">
+          <label className="flex min-h-[var(--target-size)] items-center gap-2 self-end">
             <input type="checkbox" name="repeat" checked={repeat} onChange={e => setRepeat(e.target.checked)} />
             Add another
           </label>
@@ -179,7 +179,7 @@ export function QuickAdd({
         {type === 'refund' && <p className="mt-2 text-xs text-ink-l2 dark:text-ink-2">
           Choose the original expense category to reduce its spending.
         </p>}
-        <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
+        <div className="modal-actions">
           <span className="mr-auto text-xs text-pos-deep dark:text-pos" role="status">{count > 0 && count + ' saved'}</span>
           <button type="button" className="btn-ghost" onClick={() => setOpen(false)} disabled={saving}>{count ? 'Done' : 'Cancel'}</button>
           <button type="submit" className="btn-primary" disabled={saving}>{saving ? 'Saving…' : 'Save transaction'}</button>

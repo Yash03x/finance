@@ -213,7 +213,7 @@ export function getCashflow(db: Db) {
     return { month: m, inflow, outflow, india, net };
   });
 
-  // Sankey: Income → top categories (+ Other) → and → To India / Saved
+  // Sankey: Income → top categories (+ Other) → and → To India / Net flow
   const period = txns.filter((t) => !complete || monthKey(t.date) <= complete);
   const { income } = monthlySummary(period);
   const cats = spendingByCategory(period);
@@ -221,23 +221,23 @@ export function getCashflow(db: Db) {
   const otherSpend = round2(cats.slice(8).reduce((s, c) => s + c.amount, 0));
   const india = round2(period.filter((t) => t.account_id === externalId && t.amount > 0).reduce((s, t) => s + t.amount, 0));
   const totalSpend = round2(cats.reduce((s, c) => s + c.amount, 0));
-  const saved = round2(income - totalSpend - india);
+  const netFlow = round2(income - totalSpend - india);
 
   const nodeNames = ['Income', ...top.map((c) => c.category)];
   if (otherSpend > 0) nodeNames.push('Other');
   if (india > 0) nodeNames.push('To India');
-  if (saved > 0) nodeNames.push('Saved');
+  if (netFlow > 0) nodeNames.push('Net flow');
   const idx = (name: string) => nodeNames.indexOf(name);
   const links: { source: number; target: number; value: number }[] = [];
   for (const c of top) if (c.amount > 0) links.push({ source: 0, target: idx(c.category), value: c.amount });
   if (otherSpend > 0) links.push({ source: 0, target: idx('Other'), value: otherSpend });
   if (india > 0) links.push({ source: 0, target: idx('To India'), value: india });
-  if (saved > 0) links.push({ source: 0, target: idx('Saved'), value: saved });
+  if (netFlow > 0) links.push({ source: 0, target: idx('Net flow'), value: netFlow });
 
   return {
     flow,
     sankey: { nodes: nodeNames.map((name) => ({ name })), links },
-    totals: { income, spending: totalSpend, india, saved },
+    totals: { income, spending: totalSpend, india, netFlow },
     completeThrough: complete,
   };
 }

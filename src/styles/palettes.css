@@ -1,0 +1,102 @@
+@layer base {
+  /* RGB channels keep opacity modifiers working in Tailwind and in chart fills.
+     Preview tiles can carry their own palette without changing the app. */
+  :root, [data-palette="ink"] {
+    --night-paper: 13 20 31;
+    --night-panel: 22 32 47;
+    --night-field: 28 40 57;
+    --night-soft: 34 48 67;
+    --night-ink: 240 244 249;
+    --night-muted: 191 204 221;
+    --night-quiet: 158 177 200;
+    --night-line: 188 208 234;
+    --night-accent: 149 199 255;
+    --night-hover: 185 219 255;
+    --night-gain: 93 211 163;
+    --night-loss: 255 144 129;
+    --night-move: 190 168 255;
+    --night-warning: 247 195 104;
+
+    --day-paper: 241 244 248;
+    --day-panel: 255 255 255;
+    --day-field: 250 251 253;
+    --day-soft: 231 237 244;
+    --day-ink: 21 34 53;
+    --day-muted: 71 89 112;
+    --day-quiet: 80 98 121;
+    --day-line: 39 61 88;
+    --day-accent: 29 81 143;
+    --day-hover: 18 59 110;
+    --day-gain: 10 104 70;
+    --day-loss: 170 49 43;
+    --day-move: 100 61 159;
+    --day-warning: 127 78 7;
+
+    --tint: 53 114 193;
+    --action: rgb(var(--day-accent));
+    --action-ink: white;
+    --action-hover: rgb(var(--day-hover));
+  }
+
+  [data-palette="classic"] {
+    --night-paper: 15 14 12;
+    --night-panel: 24 23 18;
+    --night-field: 29 27 22;
+    --night-soft: 36 33 26;
+    --night-ink: 244 241 233;
+    --night-muted: 190 183 169;
+    --night-quiet: 161 154 141;
+    --night-line: 233 221 197;
+    --night-accent: 214 182 120;
+    --night-hover: 226 203 150;
+    --night-gain: 91 201 138;
+    --night-loss: 241 132 118;
+    --night-move: 167 155 224;
+    --night-warning: 223 174 82;
+
+    --day-paper: 243 240 233;
+    --day-panel: 255 253 249;
+    --day-field: 255 255 255;
+    --day-soft: 239 235 224;
+    --day-ink: 37 33 25;
+    --day-muted: 108 101 87;
+    --day-quiet: 104 97 84;
+    --day-line: 46 39 25;
+    --day-accent: 118 84 30;
+    --day-gain: 18 101 59;
+    --day-loss: 172 48 40;
+    --day-move: 89 70 157;
+    --day-warning: 121 84 14;
+
+    --tint: 201 169 109;
+  }
+
+  :root.dark, [data-palette="classic"] {
+    --action: rgb(var(--night-accent));
+    --action-ink: rgb(var(--night-paper));
+    --action-hover: rgb(var(--night-hover));
+  }
+  :root.dark[data-palette="ink"], .dark [data-palette="ink"] { --tint: 132 186 251; }
+}
+
+@layer components {
+  .palette-choices {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+    gap: var(--section-gap);
+  }
+  .palette-choice {
+    @apply block cursor-pointer overflow-hidden rounded-ctl border;
+    border-color: var(--border);
+  }
+  .palette-choice:hover, .palette-choice:has(:checked) { border-color: var(--accent); }
+  .palette-choice:has(:checked) { box-shadow: 0 0 0 1px var(--accent); }
+  .palette-choice:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 4px; }
+  .palette-preview {
+    display: block;
+    padding: var(--panel-pad);
+    background: var(--paper);
+    color: var(--ink);
+    border-bottom: 1px solid var(--rule);
+  }
+}

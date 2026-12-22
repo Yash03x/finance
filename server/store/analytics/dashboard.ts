@@ -13,7 +13,7 @@ import { getStatementRecords } from '../cards';
 export function getMonthlyHistory(db: Db) {
   const accounts = getAccounts(db);
   const txns = getTransactions(db);
-  return monthlyHistory(accounts, txns, lastCompleteMonth(accounts, txns));
+  return monthlyHistory(accounts, txns, lastCompleteMonth(accounts, txns, 'forecast'));
 }
 
 // ---- Summaries & dashboard -------------------------------------------------
@@ -136,7 +136,6 @@ export function getOverview(db: Db) {
       income,
       spending,
       net,
-      savingsRate: income ? net / income : null,
       avgMonthlyNet: ms.length ? round2(net / ms.length) : 0,
       avgMonthlySpending: ms.length ? round2(spending / ms.length) : 0,
     };
@@ -145,7 +144,7 @@ export function getOverview(db: Db) {
   const external = accounts.find((a) => a.type === 'external');
   // "This month" = the latest month with any activity (may be a live, in-progress
   // month past the last fully-reconciled one). The 6-month and all-time windows stay
-  // capped at `anchor` so a partial month can't skew their averages/savings rate.
+  // capped at `anchor` so a partial month can't skew their averages.
   const liveMonth = months[months.length - 1] ?? anchor;
   return {
     anchor,

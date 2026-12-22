@@ -91,11 +91,34 @@ async function main() {
 
   const api = express.Router();
 
+  const paydayFile = path.join(path.dirname(DB_PATH), 'payday.local.json');
+  // data_version only sees other SQLite connections. Count successful writes
+  // on this server separately, including imports through the in-memory driver.
+  const started = Date.now();
+  let writes = 0;
+  api.use((req, res, next) => {
+    if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) &&
+        !(req.path === '/import' && req.body?.dry_run) && req.path !== '/import-mappings') {
+      res.once('finish', () => { if (res.statusCode < 400) writes++; });
+    }
+    next();
+  });
+  api.get('/ledger-revision', h((_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const profileTime = fs.statSync(paydayFile, {throwIfNoEntry:false})?.mtimeMs ?? 0;
+    return { version: [started, writes, store.externalRevision(db), profileTime].join('-') };
+  }));
+
   // ---- health / meta ----
   api.get('/health', h(() => ({ ok: true, driver: db.driver, db_path: DB_PATH })));
 
-  api.get('/payday', h(() => store.getPaydayForecast(db,
-    store.loadPaydayProfile(path.join(path.dirname(DB_PATH), 'payday.local.json')))));
+  api.get('/explore', h(() => store.getEvidence(db, store.loadPaydayProfile(paydayFile))));
+  api.get('/outlook', h(() => {
+    const read = () => store.getOutlook(db, store.loadPaydayProfile(paydayFile));
+    // Keep balances, statements and matching rows in one read snapshot.
+    return db.driver === 'better-sqlite3' ? db.transaction(read) : read();
+  }));
+  api.get('/payday', h(() => store.getPaydayForecast(db, store.loadPaydayProfile(paydayFile))));
 
   // ---- accounts ----
   api.get('/accounts', h(() => store.getAccountsWithBalances(db)));

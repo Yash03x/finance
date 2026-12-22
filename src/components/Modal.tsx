@@ -31,7 +31,7 @@ export function Modal({ open, onClose, title, children, wide, busy = false }: {
           <h2 className="section-title" id={label}>{title}</h2>
           <button type="button" className="icon-btn" disabled={busy} onClick={onClose} aria-label="Close"><IconClose /></button>
         </header>
-        <div className="p-4 sm:p-5">{children}</div>
+        <div className="modal-body">{children}</div>
       </div>
     </dialog>
   );

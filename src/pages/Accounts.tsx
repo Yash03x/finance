@@ -255,7 +255,7 @@ function AccountModal({
         <label className="flex items-center gap-2 text-sm text-ink-l2 dark:text-ink-2">
           <input
             type="checkbox"
-            className="h-4 w-4 rounded border-hairline-light2 accent-brass dark:border-hairline-2"
+            className="h-4 w-4 rounded border-hairline-light2 accent-brand dark:border-hairline-2"
             checked={form.liquid}
             onChange={(e) => set('liquid', e.target.checked)}
           />
@@ -264,7 +264,7 @@ function AccountModal({
 
         {form.type === 'wallet' && (
           <label className="flex items-start gap-2 text-sm text-ink-l2 dark:text-ink-2">
-            <input type="checkbox" className="mt-1 accent-brass" checked={form.is_liability}
+            <input type="checkbox" className="mt-1 accent-brand" checked={form.is_liability}
               onChange={(e) => set('is_liability', e.target.checked)} />
             <span>Tracks a loan or Pay Later balance
               <span className="block text-xs text-ink-l3 dark:text-ink-3">Excluded from available cash. Negative balances mean money owed.</span>
@@ -445,22 +445,22 @@ export default function Accounts() {
                         {a.currency} · {a.liquid ? 'Liquid' : 'Excluded'}
                       </div>
                     </div>
-                    <div className="text-right xl:order-3">
+                    <div className="text-right">
                       <div className="label">Posted</div>
                       <Money value={a.balance} className="text-base font-semibold" />
                       {!!a.pending_balance && <p className="text-xs text-ink-l2 dark:text-ink-2">
                         {eur(a.balance_including_pending ?? a.balance)} incl. pending
                       </p>}
                     </div>
-                    <div className="text-[13px] xl:order-1">
+                    <div className="text-[13px]">
                       <span className="label">Confirmed through</span>{a.data_through ? displayDate(a.data_through) : 'Unconfirmed'}
                     </div>
-                    <div className="text-right xl:order-2">
+                    <div className="text-right">
                       <div className="label">Opening balance</div>
                       <OpeningBalanceCell account={a} onSaved={afterMutation} />
                     </div>
-                    <div className="col-span-2 flex items-center justify-between xl:order-4 xl:col-span-1">
-                      <button className="text-link py-2 text-[13px]" aria-expanded={open} onClick={() => toggleChecks(a.id)}>
+                    <div className="account-actions flex items-center justify-between">
+                      <button className="text-link min-h-[var(--target-size)] text-[13px]" aria-expanded={open} onClick={() => toggleChecks(a.id)}>
                         Checks ({checks.length}) <IconChevron className={cx('h-4 w-4', open && 'rotate-90')} />
                       </button>
                       <div className="flex">
@@ -761,8 +761,8 @@ function NetWorthPanel() {
             <NWStat label="Net account position" v={nw.net_liquid} />
             <NWStat label="Investments" v={nw.assets} />
             <NWStat label="Additional liabilities" v={-nw.liabilities} />
-            <div className="rounded-ctl border border-brass-line bg-brass-dim p-3">
-              <div className="microlabel text-brass-deep dark:text-brass">Total net worth</div>
+            <div className="rounded-ctl border border-brand-line bg-brand-dim p-3">
+              <div className="microlabel text-brand">Total net worth</div>
               <div className={cx('text-xl font-bold tabular-nums', nw.total_net_worth >= 0 ? 'text-pos-deep dark:text-pos' : 'text-neg-deep dark:text-neg')}>
                 {eur(nw.total_net_worth)}
               </div>

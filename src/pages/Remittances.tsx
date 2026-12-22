@@ -333,7 +333,7 @@ export default function Remittances() {
                       <YAxis tick={CHART_TICK} tickLine={false} axisLine={false} width={56} />
                       <Tooltip formatter={(v: number | string) => [eur(Number(v)), 'Sent']}
                         labelFormatter={m => formatMonth(String(m))} contentStyle={CHART_TOOLTIP} cursor={CHART_CURSOR} />
-                      <Bar dataKey="sent" fill={CHART.brass} radius={[3, 3, 0, 0]} maxBarSize={56} isAnimationActive={false} />
+                      <Bar dataKey="sent" fill={CHART.accent} radius={[3, 3, 0, 0]} maxBarSize={56} isAnimationActive={false} />
                     </BarChart>
                   </ResponsiveContainer>
                 </Panel>
@@ -347,7 +347,7 @@ export default function Remittances() {
                       <YAxis tick={CHART_TICK} tickLine={false} axisLine={false} width={48} domain={['auto', 'auto']} />
                       <Tooltip formatter={(value: number | string) => num(Number(value), 2)} contentStyle={CHART_TOOLTIP} />
                       <Legend wrapperStyle={{ fontSize: 12 }} />
-                      <Line dataKey="effective" name="Effective" stroke={CHART.brass} strokeWidth={2}
+                      <Line dataKey="effective" name="Effective" stroke={CHART.accent} strokeWidth={2}
                         isAnimationActive={false} dot={{ r: 3 }} />
                       {missingMid < rows.length && <Line dataKey="mid" name="Mid-market" stroke={CHART.transfer}
                         strokeWidth={2} strokeDasharray="4 4" isAnimationActive={false} dot={{ r: 3 }} />}

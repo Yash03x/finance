@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Bar, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import type { AccountWithBalance, Transaction } from '../../shared/types';
-import { api, useApi, type Overview, type Dashboard as DashboardData, type UpcomingItem } from '../api/client';
+import { api, useLedgerApi, useLedgerRevision, type Overview, type Dashboard as DashboardData, type UpcomingItem } from '../api/client';
 import { Panel, KpiCard, Money, PageHeader, Spinner, ErrorNote, EmptyState } from '../components/ui';
 import { InsightPanel } from '../components/Insights';
 import { IconArrow, IconCalendar, IconChevron } from '../components/icons';
@@ -17,22 +17,20 @@ const muted = 'text-ink-l2 dark:text-ink-2';
 const line = 'border-hairline-light dark:border-hairline';
 
 export default function Dashboard() {
+  const revision = useLedgerRevision();
   const [month, setMonth] = useState<string>();
-  const dash = useApi(() => api.dashboard());
+  const dash = useLedgerApi(revision, () => api.dashboard());
   // The month picker only changes the breakdown, never the live plan or the chart.
-  const detail = useApi(() => month ? api.dashboard(month) : Promise.resolve(null), [month]);
-  const overview = useApi(api.overview);
-  const accounts = useApi(api.accounts.list);
-  const categories = useApi(api.categories.list);
-  const runway = useApi(api.runway);
-  const upcoming = useApi(api.upcoming);
-  const forecast = useApi(api.payday);
-  const insights = useApi(() => api.insights('EU'));
+  const detail = useLedgerApi(revision, () => month ? api.dashboard(month) : Promise.resolve(null), [month]);
+  const overview = useLedgerApi(revision, api.overview);
+  const accounts = useLedgerApi(revision, api.accounts.list);
+  const categories = useLedgerApi(revision, api.categories.list);
+  const runway = useLedgerApi(revision, api.runway);
+  const upcoming = useLedgerApi(revision, api.upcoming);
+  const forecast = useLedgerApi(revision, api.outlook);
+  const insights = useLedgerApi(revision, () => api.insights('EU'));
   const names = useAccountNames(accounts.data);
 
-  function refresh() {
-    for (const q of [dash, detail, overview, accounts, runway, upcoming, forecast, insights]) q.refetch();
-  }
   const data = dash.data;
   const ov = overview.data;
   const cards = accounts.data?.filter(a => a.type === 'credit_card' && a.balance < -0.005)
@@ -58,10 +56,10 @@ export default function Dashboard() {
 
   return <>
     <PageHeader title="Dashboard" className="dashboard-head" actions={<>
+      {accounts.data && categories.data && <QuickAdd accounts={accounts.data} categories={categories.data} />}
       {accounts.data && <Coverage accounts={accounts.data} />}
-      {accounts.data && categories.data && <QuickAdd accounts={accounts.data} categories={categories.data} onAdded={refresh} />}
     </>} />
-    <div className="space-y-4">
+    <div className="dashboard-stack">
       {(accounts.error || categories.error) && <ErrorNote error={(accounts.error || categories.error)!} />}
       {forecast.error ? <ErrorNote error={forecast.error} /> : forecast.data ?
         <PlanOverview key={forecast.data.tracking.cardId + ':' + forecast.data.plan.first.month} source={forecast.data} />
@@ -71,7 +69,7 @@ export default function Dashboard() {
           </Panel>}
       {dash.error && <ErrorNote error={dash.error} />}
       {overview.error && <ErrorNote error={overview.error} />}
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1.48fr)_minmax(0,1fr)]">
+      <div className="dashboard-split">
         {ov && data ? <CashFlow ov={ov} data={data} /> : (overview.loading || dash.loading) && <Spinner label="Loading cash flow…" />}
         {upcoming.error ? <ErrorNote error={upcoming.error} /> : upcoming.data ? <UpcomingPanel items={upcoming.data} anchor={data?.recent[0]?.date} /> : <Spinner label="Loading payments…" />}
       </div>
@@ -115,7 +113,7 @@ function Coverage({ accounts }: { accounts: AccountWithBalance[] }) {
     </button>
     <Modal open={open} onClose={() => setOpen(false)} title="Account coverage" wide>
       <p className={cx('mb-4 text-sm', muted)}>Coverage uses the earliest confirmed date across liquid accounts and outstanding cards. A quiet account may have an older last transaction.</p>
-      <div className="record-list overflow-x-auto md:[container-type:normal]">
+      <div className="record-list overflow-x-auto">
         <table className="w-full" aria-label="Account coverage">
           <thead><tr>{['Account', 'Last transaction', 'Confirmed through', 'Age'].map(text =>
             <th key={text} className="th">{text}</th>)}</tr></thead>
@@ -139,7 +137,7 @@ const sources = { recurring: 'Recurring bill', statement: 'Card statement', swee
 function UpcomingPanel({ items, anchor }: { items: UpcomingItem[]; anchor?: string }) {
   const total = items.reduce((s, i) => s + i.amount, 0);
   const [showAll, setShowAll] = useState(false);
-  return <section className="panel order-first flex flex-col xl:order-none">
+  return <section className="panel upcoming flex flex-col">
     <header className="mb-1 flex flex-wrap items-baseline justify-between gap-2">
       <h2 className="section-title">Upcoming payments</h2>
       <strong className="text-lg tracking-tight">{eur(total)}</strong>
@@ -151,7 +149,7 @@ function UpcomingPanel({ items, anchor }: { items: UpcomingItem[]; anchor?: stri
     <ul tabIndex={showAll ? 0 : undefined} aria-label="Scheduled payments"
       className={cx('divide-y divide-hairline-light dark:divide-hairline', showAll && 'max-h-80 overflow-y-auto pr-2')}>
       {(showAll ? items : items.slice(0, 4)).map((item, i) =>
-        <li key={i} className="flex items-center gap-3 py-2.5">
+        <li key={i} className="flex items-center gap-3 py-3">
           <time dateTime={item.date} className={cx('flex w-12 shrink-0 flex-col items-center rounded-ctl border py-1 leading-tight', line)}>
             <strong>{item.date.slice(8, 10)}</strong>
             <span className={cx('text-[11px] uppercase', muted)}>{formatMonth(item.date.slice(0, 7)).slice(0, 3)}</span>
@@ -163,9 +161,12 @@ function UpcomingPanel({ items, anchor }: { items: UpcomingItem[]; anchor?: stri
           <span className="shrink-0 font-medium">{eur(item.amount)}</span>
         </li>)}
     </ul>
-    {items.length > 4 && <button className="text-link mt-auto self-start py-1 text-[13px]" aria-expanded={showAll} onClick={() => setShowAll(!showAll)}>
-      {showAll ? 'Show fewer' : 'Show all ' + items.length + ' payments'} <IconChevron className={cx('h-4 w-4', showAll ? '-rotate-90' : 'rotate-90')} />
-    </button>}
+    <footer className={cx('mt-auto flex flex-wrap items-center justify-between gap-x-3 border-t pt-1 text-[13px]', line)}>
+      {items.length > 4 && <button className="text-link min-h-[var(--target-size)]" aria-expanded={showAll} onClick={() => setShowAll(!showAll)}>
+        {showAll ? 'Show fewer' : 'Show all ' + items.length + ' payments'} <IconChevron className={cx('h-4 w-4', showAll ? '-rotate-90' : 'rotate-90')} />
+      </button>}
+      <Link to="/forecast/calendar" className="text-link ml-auto min-h-[var(--target-size)]">Forecast calendar <IconArrow className="h-4 w-4" /></Link>
+    </footer>
   </section>;
 }
 
@@ -179,8 +180,7 @@ function CashFlow({ ov, data }: { ov: Overview; data: DashboardData }) {
   const stats = [
     { label: 'Income', value: eur(r.income), color: 'text-pos-deep dark:text-pos' },
     { label: 'Spending', value: eur(r.spending), color: 'text-neg-deep dark:text-neg', avg: r.avgMonthlySpending },
-    { label: 'Net saved', value: eur(r.net), avg: r.avgMonthlyNet },
-    { label: 'Savings rate', value: pct(r.savingsRate) },
+    { label: 'Net cash flow', value: eur(r.net), avg: r.avgMonthlyNet },
   ];
   return <section className="panel cash-flow">
     <header className="flex flex-wrap items-center justify-between gap-2">
@@ -196,7 +196,7 @@ function CashFlow({ ov, data }: { ov: Overview; data: DashboardData }) {
       {formatMonth(r.from)}{r.from !== r.to && ' – ' + formatMonth(r.to)}
       {range === 'month' && (ov.monthIsPartial || partial.has(r.to)) && ' · Partial'} · Excludes transfers
     </p>
-    <dl className="flow-totals my-4 grid gap-y-3">
+    <dl className="flow-totals">
       {stats.map(s => <div key={s.label}>
         <dt className={cx('text-xs', muted)}>{s.label}</dt>
         <dd className={cx('mt-0.5 text-lg font-semibold leading-tight tracking-tight [overflow-wrap:anywhere]', s.color)}>
@@ -218,7 +218,8 @@ function CashFlow({ ov, data }: { ov: Overview; data: DashboardData }) {
               contentStyle={CHART_TOOLTIP} labelStyle={CHART_TOOLTIP_LABEL} cursor={{ fill: 'var(--soft)' }} />
             <Bar dataKey="income" name="Income" fill={CHART.income} fillOpacity={0.88} radius={[2, 2, 0, 0]} isAnimationActive={false} />
             <Bar dataKey="spending" name="Spending" fill={CHART.spending} fillOpacity={0.9} radius={[2, 2, 0, 0]} isAnimationActive={false} />
-            <Line dataKey="net" name="Net" type="linear" stroke={CHART.net} strokeWidth={2} dot={{ fill: CHART.net, r: 3 }} isAnimationActive={false} />
+            <Line dataKey="net" name="Net" type="linear" stroke={CHART.net} strokeWidth={2}
+              dot={{ fill: CHART.net, r: 3.5, stroke: 'var(--panel)', strokeWidth: 1 }} isAnimationActive={false} />
           </ComposedChart>
         </ResponsiveContainer>
       </div>
@@ -258,7 +259,7 @@ function Breakdown({ data, requested, busy, onMonth }: {
         <button className="icon-btn" aria-label="Previous month" disabled={index <= 0} onClick={() => onMonth(months[index - 1])}>
           <IconChevron className="h-4 w-4 rotate-180" />
         </button>
-        <select className="cursor-pointer appearance-none bg-transparent px-2 py-2 text-center font-medium"
+        <select className="min-h-[var(--target-size)] cursor-pointer appearance-none bg-transparent px-2 py-2 text-center font-medium"
           aria-label="Spending month" value={requested ?? data.month} onChange={e => onMonth(e.target.value)}>
           {months.map(m => <option key={m} value={m}>{formatMonth(m)}</option>)}
         </select>
@@ -293,8 +294,9 @@ function Breakdown({ data, requested, busy, onMonth }: {
           {(all ? rows : rows.slice(0, 6)).map(c => {
             const ratio = c.amount > 0 && basis > 0 ? c.amount / basis : 0;
             return <tr className="tr-hover" key={c.category}>
-              <th className="py-2.5 pr-1 text-left font-medium [overflow-wrap:anywhere]">
-                <Link className="hover:underline" to={'/transactions?type=expense&month=' + data.month + '&category=' + encodeURIComponent(c.category)}>{c.category}</Link>
+              <th scope="row" className="pr-1 text-left font-medium [overflow-wrap:anywhere]">
+                <Link className="flex min-h-[var(--target-size)] items-center py-1 hover:underline"
+                  to={'/transactions?type=expense&month=' + data.month + '&category=' + encodeURIComponent(c.category)}>{c.category}</Link>
               </th>
               <td className={cx('text-right text-[13px] font-medium sm:text-sm', c.amount < 0 && 'text-pos-deep dark:text-pos')}>{eur(c.amount)}</td>
               <td><div className="flex items-center justify-end gap-3 sm:pl-10">
@@ -318,7 +320,7 @@ function Breakdown({ data, requested, busy, onMonth }: {
       </div>
     </>}
     {ready && <details className={cx('mt-2 border-t pt-3', line)}>
-      <summary className="py-1 font-medium">Biggest expenses and top merchants</summary>
+      <summary className="min-h-[var(--target-size)] py-3 font-medium">Biggest expenses and top merchants</summary>
       <div className="mt-4 grid gap-6 sm:grid-cols-2">
         <div>
           <h3 className="microlabel mb-2">Biggest expenses</h3>

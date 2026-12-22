@@ -291,7 +291,7 @@ export default function Recurring() {
                 <span key={h.key} className="inline-flex items-center gap-2 rounded-full border border-hairline-light2 bg-surface-l2 px-2.5 py-1 text-[11.5px] dark:border-hairline-2 dark:bg-surface-2">
                   <span className="text-ink-l1 dark:text-ink-1">{h.label}</span>
                   <button
-                    className="text-brass-deep hover:brightness-110 dark:text-brass"
+                    className="text-brand hover:brightness-110"
                     title="Restore to the recurring list"
                     onClick={() => restore(h.key)}
                   >
@@ -328,11 +328,11 @@ function RecurringRow({
       >
         <td className="td">
           <div className="flex items-center gap-1.5">
-            <button className="inline-flex items-center gap-2 text-left font-semibold hover:underline" aria-expanded={open}>
+            <button className="inline-flex min-h-[var(--target-size)] items-center gap-2 text-left font-semibold hover:underline" aria-expanded={open}>
               <IconChevron className={cx('h-4 w-4 shrink-0', open && 'rotate-90')} />{g.label}
             </button>
             {g.forced && (
-              <span className="rounded-badge bg-brass-dim px-1 py-0.5 font-mono text-[11px] uppercase tracking-[0.1em] text-brass-deep dark:text-brass" title="You marked this recurring manually">
+              <span className="rounded-badge bg-brand-dim px-1 py-0.5 font-mono text-[11px] uppercase tracking-[0.1em] text-brand" title="You marked this recurring manually">
                 manual
               </span>
             )}

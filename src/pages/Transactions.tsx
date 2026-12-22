@@ -52,7 +52,9 @@ export default function Transactions() {
   const uncategorized = category === 'Uncategorized';
   const count = [from, to, type, trip, min, max].filter(Boolean).length;
   const [more, setMore] = useState(count > 0);
-  const hasFilters = !!(account_id || month || category || search || count);
+  const filterCount = count + [account_id, month, category].filter(Boolean).length;
+  const hasFilters = !!(filterCount || search);
+  const [toolsOpen, setToolsOpen] = useState(false);
 
   function filter(changes: Record<string, string>) {
     const next = new URLSearchParams(params);
@@ -109,19 +111,25 @@ export default function Transactions() {
 
   const loadError = txnsQ.error || accountsQ.error || categoriesQ.error || tripsQ.error;
 
+  const toggleFilters = (
+    <button className={cx('btn-outline', (filterCount > 0 || more) && 'bg-brand-dim')} aria-expanded={more}
+      aria-controls="ledger-choices extra-filters" onClick={() => setMore(!more)}>
+      <IconFilter className="h-4 w-4" />Filters{filterCount > 0 && ' (' + filterCount + ')'}
+    </button>
+  );
+
   return (
     <div>
-      <PageHeader title="Transactions" actions={<>
-        <button className="btn-outline" onClick={() => setImportOpen(true)} disabled={!accounts.length}>
-          <IconImport className="h-4 w-4" />Import CSV
-        </button>
+      <PageHeader title="Transactions" className="ledger-head" actions={<>
+        <button className="btn-outline ledger-tools-toggle" aria-expanded={toolsOpen} title="Import and transfer tools"
+          aria-controls="ledger-tools" onClick={() => setToolsOpen(!toolsOpen)}>Tools</button>
         <QuickAdd accounts={accounts} categories={categories} onAdded={() => {
           if (deleted) clearFilters();
           refetchAll();
         }} />
       </>} />
 
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-hairline-light dark:border-hairline">
+      <div className="ledger-views">
         <div className="flex gap-4 sm:gap-6" role="group" aria-label="Ledger views">
           <button className="tab-link" aria-pressed={!deleted && !uncategorized}
             onClick={() => filter({ view: '', category: uncategorized ? '' : category })}>All entries</button>
@@ -129,42 +137,47 @@ export default function Transactions() {
             onClick={() => filter({ view: '', category: 'Uncategorized', type: type === 'transfer' ? '' : type })}>Uncategorized</button>
           <button className="tab-link" aria-pressed={deleted} onClick={() => filter({ view: 'deleted' })}>Deleted</button>
         </div>
-        {!deleted && <div className="flex flex-wrap items-center">
-          <button className="btn-ghost px-2 text-[13px]" onClick={() => setMatchOpen(true)}>
-            <IconSwap className="h-4 w-4" />Match transfers
+        <div id="ledger-tools" className={cx('ledger-tools', toolsOpen && 'expanded')}>
+          <button className="btn-ghost" onClick={() => setImportOpen(true)} disabled={!accounts.length}>
+            <IconImport className="h-4 w-4" />Import CSV
           </button>
-          <button className="btn-ghost px-2 text-[13px]" onClick={() => setTransferOpen(true)}>New transfer</button>
-        </div>}
+          {!deleted && <>
+            <button className="btn-ghost" onClick={() => setMatchOpen(true)}>
+              <IconSwap className="h-4 w-4" />Match transfers
+            </button>
+            <button className="btn-ghost" onClick={() => setTransferOpen(true)}>New transfer</button>
+          </>}
+        </div>
       </div>
 
       {deleted ? <div className="mt-4"><TrashPanel onRestore={refetchAll} allowPurge={false} /></div> : <>
-        <div className="my-4 grid grid-cols-2 items-center gap-2 sm:grid-cols-4 lg:gap-3 xl:grid-cols-[minmax(12rem,2fr)_1fr_1fr_0.85fr_auto]">
-          <div className="relative col-span-2 sm:col-span-4 xl:col-span-1">
+        <div className="ledger-filters">
+          <div className="relative">
             <IconSearch className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-l2 dark:text-ink-2" />
-            <input type="search" aria-label="Search transactions" className="input pl-9" placeholder="Search transactions…" autoComplete="off"
+            <input type="search" aria-label="Search transactions" className="input pl-9" placeholder="Search…" autoComplete="off"
               value={search} onChange={e => setSearch(e.target.value)} />
           </div>
-          <select className="input" aria-label="Account" value={account_id} onChange={e => filter({ account_id: e.target.value })}>
-            <option value="">All accounts</option>
-            {accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
-          </select>
-          <select className="input" aria-label="Category" value={category} onChange={e => filter({ category: e.target.value })}>
-            <option value="">All categories</option>
-            <option value="Uncategorized">Uncategorized</option>
-            {categoryOptions.map(c => <option key={c} value={c}>{c}</option>)}
-          </select>
-          <select className="input" aria-label="Month" value={month} onChange={e => filter({ month: e.target.value, from: '', to: '' })}>
-            <option value="">All months</option>
-            {month && !months.includes(month) && <option value={month}>{formatMonth(month)}</option>}
-            {months.map(m => <option key={m} value={m}>{formatMonth(m)}</option>)}
-          </select>
-          <button className={cx('btn-outline', (count > 0 || more) && 'bg-brass-dim')} aria-expanded={more}
-            aria-controls="extra-filters" onClick={() => setMore(!more)}>
-            <IconFilter className="h-4 w-4" />Filters{count > 0 && ' (' + count + ')'}
-          </button>
+          <div className="filter-disclosure">{toggleFilters}</div>
+          <div id="ledger-choices" className={cx('ledger-choices', more && 'expanded')}>
+            <select className="input" aria-label="Account" value={account_id} onChange={e => filter({ account_id: e.target.value })}>
+              <option value="">All accounts</option>
+              {accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+            </select>
+            <select className="input" aria-label="Category" value={category} onChange={e => filter({ category: e.target.value })}>
+              <option value="">All categories</option>
+              <option value="Uncategorized">Uncategorized</option>
+              {categoryOptions.map(c => <option key={c} value={c}>{c}</option>)}
+            </select>
+            <select className="input" aria-label="Month" value={month} onChange={e => filter({ month: e.target.value, from: '', to: '' })}>
+              <option value="">All months</option>
+              {month && !months.includes(month) && <option value={month}>{formatMonth(month)}</option>}
+              {months.map(m => <option key={m} value={m}>{formatMonth(m)}</option>)}
+            </select>
+          </div>
+          <div className="filter-desktop">{toggleFilters}</div>
         </div>
         <div id="extra-filters" hidden={!more}>
-          <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-3 2xl:grid-cols-6">
+          <div className="ledger-advanced">
             <Field label="Type">
               <select className="input" value={type} onChange={e => filter({ type: e.target.value })}>
                 <option value="">All types</option>
@@ -191,6 +204,9 @@ export default function Transactions() {
 
         {hasFilters && <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px]">
           <span role="status">{visibleRows.length} {visibleRows.length === 1 ? 'entry' : 'entries'}</span>
+          {account_id && <span className="compact-filter">{accountMap.get(Number(account_id))?.name}</span>}
+          {category && !uncategorized && <span className="compact-filter">{category}</span>}
+          {month && <span className="compact-filter">{formatMonth(month)}</span>}
           {trip && <span>{trips.find(t => t.id === tripId)?.name ?? 'Trip'} · Trip shares</span>}
           {type && <span className="capitalize">{type}</span>}
           {(min || max) && <span>Amounts by size, ignoring sign</span>}

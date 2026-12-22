@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   ResponsiveContainer,
   AreaChart,
@@ -84,6 +85,9 @@ export default function Trends() {
   return (
     <div>
       <PageHeader title="Trends"
+        actions={<Link className="text-link" to={view==='projection'?'/forecast/year':'/explore/lifestyle'}>
+          {view==='projection'?'Plan the year ahead':'Compare everyday costs'}
+        </Link>}
         subtitle={view === 'projection' ? 'Compare fixed costs alone with your typical monthly spending.'
           : `Euro spending across ${months.length} months${data.completeThrough ? ` through ${formatMonth(data.completeThrough)}` : ''}.`}
       />
@@ -121,7 +125,7 @@ export default function Trends() {
                 return (
                   <button type="button" key={c.category} aria-pressed={on}
                     onClick={() => toggle(c.category)}
-                    className={cx('flex min-h-9 items-center gap-2 rounded-ctl border px-2.5 py-1 text-[13px] transition-colors [overflow-wrap:anywhere] hover:border-[var(--accent)]',
+                    className={cx('flex min-h-[var(--target-size)] items-center gap-2 rounded-ctl border px-3 py-1 text-[13px] transition-colors [overflow-wrap:anywhere] hover:border-[var(--accent)]',
                       on ? 'border-[var(--border)] bg-[var(--soft)] font-medium' : 'border-transparent text-[var(--muted)]')}>
                     <span className="h-2.5 w-2.5 shrink-0 rounded-full border" style={{
                       backgroundColor: on ? colorOf(c.category) : 'transparent', borderColor: on ? colorOf(c.category) : 'var(--quiet)',
@@ -265,8 +269,8 @@ function RunwayPanel({ r }: { r: Runway }) {
               <AreaChart accessibilityLayer data={r.projection} margin={{ top: 8, right: 8, left: 8, bottom: 0 }}>
                 <defs>
                   <linearGradient id="rw" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor={CHART.brass} stopOpacity={0.3} />
-                    <stop offset="95%" stopColor={CHART.brass} stopOpacity={0} />
+                    <stop offset="5%" stopColor={CHART.accent} stopOpacity={0.3} />
+                    <stop offset="95%" stopColor={CHART.accent} stopOpacity={0} />
                   </linearGradient>
                 </defs>
                 <CartesianGrid {...REPORT_GRID} />
@@ -275,7 +279,7 @@ function RunwayPanel({ r }: { r: Runway }) {
                 <Tooltip {...MONTHLY_EUR_TOOLTIP} />
                 <Legend wrapperStyle={{ fontSize: 12 }} />
                 <ReferenceLine y={0} stroke={CHART.pos} strokeDasharray="4 4" />
-                <Area dataKey="best" name="Fixed costs only" stroke={CHART.brass} isAnimationActive={false} strokeWidth={2} fill="url(#rw)" />
+                <Area dataKey="best" name="Fixed costs only" stroke={CHART.accent} isAnimationActive={false} strokeWidth={2} fill="url(#rw)" />
                 <Area dataKey="real" name="With typical spending" stroke={CHART.neg} isAnimationActive={false} strokeWidth={2} strokeDasharray="5 3" fill="none" />
               </AreaChart>
             </ResponsiveContainer>
@@ -334,7 +338,7 @@ function RunwayPanel({ r }: { r: Runway }) {
       </div>
 
       <p className="mt-4 text-xs text-ink-l3 dark:text-ink-3">
-        <span className="text-ink-l2 dark:text-ink-2">Fixed costs only</span> (gold) subtracts fixed bills and
+        <span className="text-ink-l2 dark:text-ink-2">Fixed costs only</span> (solid line) subtracts fixed bills and
         assumed remittances of {eur(r.indiaAssumed)}/mo from median salary.{' '}
         <span className="text-ink-l2 dark:text-ink-2">Typical spending</span> (dashed) includes typical variable spending
         of {eur(r.discretionary)}/mo.

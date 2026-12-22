@@ -63,7 +63,7 @@ export interface YearSummary {
 export interface Cashflow {
   flow: { month: string; inflow: number; outflow: number; india: number; net: number }[];
   sankey: { nodes: { name: string }[]; links: { source: number; target: number; value: number }[] };
-  totals: { income: number; spending: number; india: number; saved: number };
+  totals: { income: number; spending: number; india: number; netFlow: number };
   completeThrough: string | null;
 }
 export interface FinancingCosts {
@@ -129,6 +129,7 @@ export interface TripsResponse {
 }
 
 const BASE = '/api';
+const ledgerEvent = 'finance.ledger.changed';
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(BASE + path, {
@@ -145,6 +146,12 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
       /* ignore */
     }
     throw new Error(msg);
+  }
+  if (method !== 'GET' && path !== '/import-mappings' &&
+      !(path === '/import' && (body as {dry_run?: boolean})?.dry_run)) {
+    // Signal only that something changed. Never put ledger data in the event.
+    window.dispatchEvent(new Event(ledgerEvent));
+    try { localStorage.setItem(ledgerEvent, String(Date.now())); } catch { /* Version checks still work. */ }
   }
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
@@ -187,7 +194,6 @@ export interface OverviewRange {
   income: number;
   spending: number;
   net: number;
-  savingsRate: number | null;
   avgMonthlyNet: number;
   avgMonthlySpending: number;
 }
@@ -482,6 +488,9 @@ export interface BackupInfo {
 }
 
 export const api = {
+  explore: () => request<import('../../shared/explore').Evidence>('GET', '/explore'),
+  ledgerRevision: () => request<{version:string}>('GET', '/ledger-revision'),
+  outlook: () => request<import('../../shared/simulation').Outlook | null>('GET', '/outlook'),
   payday: () => request<ReturnType<typeof import('../../shared/payday').paydayDefaults>>('GET', '/payday'),
   health: () => request<{ ok: boolean; driver: string; db_path: string }>('GET', '/health'),
 
@@ -643,7 +652,7 @@ export interface AsyncState<T> {
 }
 
 /** Fetch on mount and whenever `deps` change. Returns data + refetch. */
-export function useApi<T>(fn: () => Promise<T>, deps: unknown[] = []): AsyncState<T> {
+export function useApi<T>(fn: () => Promise<T>, deps: unknown[] = [], enabled = true): AsyncState<T> {
   const [data, setData] = useState<T>();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -652,6 +661,7 @@ export function useApi<T>(fn: () => Promise<T>, deps: unknown[] = []): AsyncStat
   fnRef.current = fn;
 
   useEffect(() => {
+    if (!enabled) return;
     let cancelled = false;
     setLoading(true);
     setError(null);
@@ -670,10 +680,69 @@ export function useApi<T>(fn: () => Promise<T>, deps: unknown[] = []): AsyncStat
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [...deps, tick]);
+  }, [...deps, tick, enabled]);
 
   const refetch = useCallback(() => setTick((t) => t + 1), []);
   return { data, loading, error, refetch };
+}
+
+// Share one revision check per visible page. Imports from another tab signal
+// immediately. Local reconciliation scripts commit directly to SQLite, so
+// also check the cheap version token while the page is in use.
+export function useLedgerRevision() {
+  const [version, setVersion] = useState<string>();
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let active = true;
+    let checking = false;
+    let pending = false;
+    async function check() {
+      if (!active || document.hidden) return;
+      if (checking) {
+        pending = true;
+        return;
+      }
+      checking = true;
+      try {
+        const result = await api.ledgerRevision();
+        if (active) {
+          setVersion(result.version);
+          setFailed(false);
+        }
+      } catch {
+        if (active) setFailed(true);
+      } finally {
+        checking = false;
+        if (pending) {
+          pending = false;
+          void check();
+        }
+      }
+    }
+    const storage = (e: StorageEvent) => { if (e.key === ledgerEvent) void check(); };
+    void check();
+    const timer = window.setInterval(check, 3500);
+    window.addEventListener(ledgerEvent, check);
+    window.addEventListener('focus', check);
+    window.addEventListener('storage', storage);
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener(ledgerEvent, check);
+      window.removeEventListener('focus', check);
+      window.removeEventListener('storage', storage);
+      document.removeEventListener('visibilitychange', check);
+    };
+  }, []);
+  return {version, failed};
+}
+
+export function useLedgerApi<T>(revision: ReturnType<typeof useLedgerRevision>, fn: () => Promise<T>, deps: unknown[] = []) {
+  const state = useApi(fn, [revision.version, ...deps], !!revision.version);
+  return revision.failed
+    ? { ...state, error: 'Could not verify the latest ledger. Reconnecting…' }
+    : state;
 }
 
 /** For mutations: returns [run, { loading, error }]. */

@@ -31,12 +31,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         {toasts.map((t) => (
           <div
             key={t.id}
-            className="pointer-events-auto flex max-w-full break-words items-center gap-3 rounded-ctl border border-brass-line bg-surface-l2 px-4 py-2.5 text-sm shadow-pop dark:bg-surface-2"
+            className="pointer-events-auto flex max-w-full break-words items-center gap-3 rounded-ctl border border-brand-line bg-surface-l2 px-4 py-2.5 text-sm shadow-pop dark:bg-surface-2"
           >
             <span className="text-ink-l2 dark:text-ink-2">{t.message}</span>
             {t.action && (
               <button
-                className="rounded-ctl px-2.5 py-1 text-xs font-semibold text-brass-deep hover:bg-brass-dim dark:text-brass"
+                className="rounded-ctl px-2.5 py-1 text-xs font-semibold text-brand hover:bg-brand-dim"
                 onClick={() => {
                   t.action!.onClick();
                   dismiss(t.id);

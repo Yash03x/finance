@@ -1,52 +1,60 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
 
 type Theme = 'dark' | 'light';
+type Palette = 'ink' | 'classic';
 
 interface ThemeCtx {
   theme: Theme;
+  palette: Palette;
+  setPalette: (palette: Palette) => void;
+  setTheme: (theme: Theme) => void;
   toggle: () => void;
 }
 
-const Ctx = createContext<ThemeCtx>({ theme: 'dark', toggle: () => {} });
+const Ctx = createContext<ThemeCtx | null>(null);
 
-function initialTheme(): Theme {
+function save(key: 'theme' | 'palette', value: Theme | Palette) {
   try {
-    const saved = localStorage.getItem('theme');
-    if (saved === 'light' || saved === 'dark') return saved;
-  } catch {
-    /* ignore */
-  }
-  return 'dark'; // dark by default per spec
+    localStorage.setItem(key, value);
+  } catch { /* Continue with a per-tab preference. */ }
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [theme, setTheme] = useState<Theme>(initialTheme);
+  // public/theme.js applies both preferences before first paint.
+  const root = document.documentElement;
+  const [theme, applyTheme] = useState<Theme>(() => root.classList.contains('dark') ? 'dark' : 'light');
+  const [palette, applyPalette] = useState<Palette>(() => root.dataset.palette === 'classic' ? 'classic' : 'ink');
 
   useEffect(() => {
     function sync(event: StorageEvent) {
-      if (event.key === 'theme' || event.key === null) setTheme(initialTheme());
+      if (event.key === 'theme' || event.key === null) applyTheme(event.newValue === 'light' ? 'light' : 'dark');
+      if (event.key === 'palette' || event.key === null) applyPalette(event.newValue === 'classic' ? 'classic' : 'ink');
     }
     window.addEventListener('storage', sync);
     return () => window.removeEventListener('storage', sync);
   }, []);
 
-  useEffect(() => {
-    const root = document.documentElement;
-    if (theme === 'dark') root.classList.add('dark');
-    else root.classList.remove('dark');
-    document.querySelector('meta[name=theme-color]')?.setAttribute('content', theme === 'dark' ? '#0f0e0c' : '#f3f0e9');
-  }, [theme]);
+  useLayoutEffect(() => {
+    root.classList.toggle('dark', theme === 'dark');
+    root.dataset.palette = palette;
+    document.querySelector('meta[name=theme-color]')?.setAttribute('content', getComputedStyle(document.body).backgroundColor);
+  }, [root, theme, palette]);
 
-  function toggle() {
-    const next = theme === 'dark' ? 'light' : 'dark';
-    setTheme(next);
-    try {
-      localStorage.setItem('theme', next);
-    } catch { /* Continue with a per-tab preference. */ }
+  function setTheme(next: Theme) {
+    applyTheme(next);
+    save('theme', next);
   }
-  return <Ctx.Provider value={{ theme, toggle }}>{children}</Ctx.Provider>;
+  function setPalette(next: Palette) {
+    applyPalette(next);
+    save('palette', next);
+  }
+  return <Ctx.Provider value={{
+    theme, palette, setPalette, setTheme, toggle: () => setTheme(theme === 'dark' ? 'light' : 'dark'),
+  }}>{children}</Ctx.Provider>;
 }
 
 export function useTheme() {
-  return useContext(Ctx);
+  const value = useContext(Ctx);
+  if (!value) throw new Error('useTheme requires ThemeProvider');
+  return value;
 }

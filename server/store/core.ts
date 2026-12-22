@@ -95,10 +95,12 @@ export function capIds(ids: unknown): number[] {
  * coverage dates, even on quiet accounts. For older ledgers without coverage
  * dates, use the last recorded activity as a reporting heuristic.
  */
-export function lastCompleteMonth(accounts: Account[], txns: Transaction[]): string | null {
+export function lastCompleteMonth(accounts: Account[], txns: Transaction[], mode: 'report' | 'forecast' = 'report'): string | null {
   const covers: string[] = [];
   for (const a of accounts) {
-    if (a.type !== 'current' && a.type !== 'savings' && a.type !== 'credit_card') continue;
+    const wallet = mode === 'forecast' && a.type === 'wallet' && !a.is_liability && a.liquid;
+    if (!wallet && a.type !== 'current' && a.type !== 'savings' && a.type !== 'credit_card') continue;
+    if (mode === 'forecast' && (!a.liquid || a.currency !== 'EUR' || a.book === 'IN')) continue;
     if (a.data_through) {
       const through = new Date(`${a.data_through}T00:00:00Z`);
       if (Number.isFinite(through.getTime()) && through.toISOString().slice(0, 10) === a.data_through) {
@@ -112,7 +114,12 @@ export function lastCompleteMonth(accounts: Account[], txns: Transaction[]): str
     if (!dates.length) continue;
     const d = dates[dates.length - 1];
     const month = monthKey(d);
-    covers.push(Number(d.slice(8, 10)) >= 26 ? month : lastMonths(month, 2)[0]);
+    // A late posting can help date an older report. Forecast training still
+    // requires the full month to have elapsed in the account's history.
+    const dayAfter = new Date(d + 'T00:00:00Z');
+    dayAfter.setUTCDate(dayAfter.getUTCDate() + 1);
+    const covered = mode === 'forecast' ? dayAfter.getUTCDate() === 1 : Number(d.slice(8, 10)) >= 26;
+    covers.push(covered ? month : lastMonths(month, 2)[0]);
   }
   return covers.length ? covers.sort()[0] : null;
 }
@@ -125,4 +132,9 @@ export class HttpError extends Error {
     super(message);
     this.status = status;
   }
+}
+/** SQLite changes this value for commits through other connections, even
+ * when a corrected or removed row leaves the latest booking date intact. */
+export function externalRevision(db: Db): number {
+  return db.prepare('PRAGMA data_version').get().data_version;
 }

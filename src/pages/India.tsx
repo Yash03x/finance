@@ -1,4 +1,5 @@
 // The INR ledger is separate from the EUR net worth summary.
+import { Link } from 'react-router-dom';
 
 import {
   ResponsiveContainer,
@@ -55,7 +56,7 @@ const rupeeTooltip = {
 
 const C = {
   fromGermany: PALETTE[1], // green — money arriving
-  family: PALETTE[0], // brass — money passed on
+  family: PALETTE[0], // money passed on
   card: PALETTE[2], // red — debt being paid down
   investment: PALETTE[3],
 };
@@ -115,6 +116,7 @@ export default function India() {
         subtitle="Rupee accounts are tracked separately from euro net worth."
         actions={
           <div className="flex flex-wrap gap-2">
+            <Link className="text-link mr-2" to="/explore/india">Money trail</Link>
             {dataThrough && <Badge tone="green">Updated through {formatDate(dataThrough)}</Badge>}
             {d.completeThrough && <Badge tone="indigo">Complete through {formatMonth(d.completeThrough)}</Badge>}
           </div>
@@ -127,7 +129,7 @@ export default function India() {
           <KpiCard
             label="Remittances received"
             value={inr(totals.fromGermany)}
-            tone="brass" hero
+            tone="brand" hero
             sub={`All time · ${lakh(totals.fromGermany)}`}
           />
           <KpiCard
@@ -256,7 +258,7 @@ export default function India() {
                     <XAxis {...monthAxis} minTickGap={8} />
                     <YAxis {...rupeeAxis} width={78} />
                     <Tooltip {...rupeeTooltip} cursor={CHART_CURSOR} />
-                    {famAvg > 0 && <ReferenceLine y={famAvg} stroke={CHART.brass} strokeDasharray="4 4" />}
+                    {famAvg > 0 && <ReferenceLine y={famAvg} stroke={CHART.accent} strokeDasharray="4 4" />}
                     <Bar dataKey="amount" name="To family" fill={C.family} radius={[3, 3, 0, 0]} isAnimationActive={false} />
                   </BarChart>
                 </ResponsiveContainer>
@@ -337,7 +339,7 @@ function PaymentBreakdown({ d }: { d: IndiaOverview }) {
   const { totals, conduit } = d;
   const cardPaid = conduit.cardPayments.reduce((s, v) => s + v, 0);
   const legs = [
-    { label: 'Family support', value: totals.familySupport, cls: 'bg-brass' },
+    { label: 'Family support', value: totals.familySupport, cls: 'bg-brand' },
     { label: 'Card payments', value: cardPaid, cls: 'bg-neg' },
     { label: 'Transfers to individuals', value: totals.personTransfers, cls: 'bg-trf' },
     { label: 'Personal spending', value: totals.ownSpending, cls: 'bg-ink-l3 dark:bg-ink-3' },
@@ -530,7 +532,7 @@ function MonthlyIncomeChart({ rows }: { rows: IndiaOverview['monthlyHistory'] })
           <Tooltip {...rupeeTooltip} cursor={CHART_CURSOR} />
           <Legend wrapperStyle={{ fontSize: 12 }} />
           <Bar dataKey="spending" name="Spent" fill={CHART.spending} isAnimationActive={false} />
-          <Bar dataKey="fromFamily" name="From family" fill={CHART.brass} isAnimationActive={false} />
+          <Bar dataKey="fromFamily" name="From family" fill={CHART.accent} isAnimationActive={false} />
           <Bar dataKey="salary" name="Salary" fill={C.investment} isAnimationActive={false} />
           <Bar dataKey="fromGermany" name="Remittances" fill={CHART.income} isAnimationActive={false} />
         </BarChart>

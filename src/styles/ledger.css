@@ -1,0 +1,230 @@
+@layer components {
+  /* Drop-target chips (drag-to-assign) */
+  .ledger-grid .ledger-dragging {
+    box-shadow: inset 3px 0 var(--accent);
+    background: var(--soft);
+  }
+  body:has(.ledger-drops) .toast-stack { bottom: auto; top: 1rem; }
+  .chip-trip {
+    @apply rounded-full border border-trf/30 bg-trf-dim px-2.5 py-1 text-[11.5px] font-medium text-trf-deep dark:text-trf;
+  }
+  .chip-cat {
+    @apply rounded-full border border-brand-line bg-brand-dim px-2.5 py-1 text-[11.5px] font-medium text-brand;
+  }
+  .chip-over {
+    @apply scale-110 outline outline-2 outline-brand;
+  }
+
+  .ledger-head { margin-bottom: var(--inline-gap); gap: var(--inline-gap); }
+  .ledger-views, .ledger-tools {
+    @apply flex flex-wrap items-center;
+  }
+  .ledger-views { justify-content: space-between; border-bottom: 1px solid var(--rule); }
+  .ledger-tools .btn-ghost { @apply px-2 text-[13px]; }
+  .ledger-tools-toggle, .filter-disclosure, .compact-filter { display: none; }
+  .ledger-filters, .ledger-choices, .ledger-advanced {
+    display: grid;
+    gap: var(--group-gap);
+    min-width: 0;
+  }
+  .ledger-filters {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2.2fr) auto;
+    margin-block: 1rem;
+  }
+  .ledger-choices { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .ledger-advanced { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 1rem; }
+  @container workspace (min-width: 64rem) {
+    .ledger-advanced { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  }
+  @container workspace (width < 49rem) {
+    .ledger-filters {
+      grid-template-columns: minmax(0, 1fr) auto;
+      margin-block: var(--group-gap);
+      gap: var(--inline-gap);
+    }
+    .filter-disclosure { display: block; }
+    .filter-desktop, .ledger-choices:not(.expanded) { display: none; }
+    .ledger-choices { grid-column: 1 / -1; }
+    .compact-filter { display: inline; }
+  }
+  @container workspace (width < 43rem) {
+    .ledger-head .quick-add-label { @apply sr-only; }
+    .ledger-tools-toggle { display: inline-flex; }
+    .ledger-tools { display: none; }
+    .ledger-tools.expanded { display: flex; padding-block: .5rem; border-top: 1px solid var(--rule); }
+    .ledger-views > div { width: 100%; }
+  }
+  @container workspace (width < 32rem) {
+    .ledger-choices, .ledger-advanced { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--inline-gap); }
+    .ledger-choices > :first-child { grid-column: 1 / -1; }
+    .ledger-views > div { justify-content: space-between; gap: .25rem; }
+    .ledger-head .btn-outline, .ledger-head .btn-primary { padding-inline: .75rem; }
+  }
+  @container workspace (width < 20rem) {
+    .ledger-head .page-title { font-size: 1.5rem; }
+    .ledger-head .page-actions { gap: .25rem; }
+    .ledger-head :is(.btn-outline, .btn-primary) { padding-inline: .5rem; }
+    .ledger-advanced { grid-template-columns: minmax(0, 1fr); }
+    .ledger-views .tab-link { font-size: .8125rem; }
+  }
+  .ledger { container-type: inline-size; }
+  .ledger-check {
+    display: inline-grid;
+    place-items: center;
+    width: var(--target-size);
+    height: var(--target-size);
+    margin-block: -.25rem;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .ledger-check input { cursor: pointer; }
+  .ledger-selection {
+    @apply sticky z-10 flex flex-wrap items-center rounded-t-card border-b border-brand-line bg-surface-l3 dark:bg-surface-3;
+    top: var(--header-height);
+    padding: var(--inline-gap) var(--group-gap);
+    gap: var(--inline-gap);
+  }
+  .ledger-batch-actions { @apply ml-auto flex items-center gap-2; }
+  .ledger-selection .input { flex: 1 1 0; max-width: 12rem; }
+  .ledger-selection :is(.input, button) { font-size: .8125rem; }
+  .ledger-selection ~ * :focus { scroll-margin-block-start: 4.5rem; }
+  .ledger-drops {
+    left: calc(var(--nav-width) + var(--safe-left) + 1rem);
+    right: calc(var(--safe-right) + 1rem);
+    bottom: calc(env(safe-area-inset-bottom) + 1rem);
+  }
+  @container (width < 42rem) {
+    .ledger-batch-actions { width: 100%; }
+    .ledger-selection { padding: .5rem; }
+    .ledger-selection .input { max-width: none; padding-left: .5rem; }
+    .ledger-selection button { padding-inline: .75rem; }
+    .ledger-selection ~ * :focus { scroll-margin-block-start: 8rem; }
+  }
+  @media (max-height: 32rem) {
+    .ledger-selection { position: static; }
+    .ledger-selection ~ * :focus { scroll-margin-block-start: 0; }
+  }
+  .ledger-grid { width: 100%; table-layout: fixed; }
+  .ledger-grid .th { @apply py-2; }
+  .ledger-grid .td { @apply py-2 text-sm; overflow-wrap: anywhere; }
+  .ledger-grid thead { border-bottom: 1px solid var(--border); }
+  .ledger-grid [data-col=select] { width: 4rem; padding-inline: .25rem 0; }
+  .ledger-grid [data-col=date] { width: 122px; color: var(--muted); }
+  .ledger-grid [data-col=description] { width: 23%; }
+  .ledger-grid [data-col=account] { width: 14%; }
+  .ledger-grid [data-col=amount] { width: 13%; }
+  .ledger-grid [data-col=amount] strong { white-space: normal; text-wrap: balance; }
+  .ledger-grid [data-col=actions] { width: 5.25rem; padding-inline: .25rem .5rem; }
+  .ledger-grid .icon-btn { @apply h-9 min-h-9 w-9; }
+  .ledger-grid .icon-btn svg { @apply h-4 w-4; }
+  .ledger-compact-tools, .ledger-column-name { display: none; }
+  .ledger-grip { @apply cursor-grab select-none text-base leading-none hover:text-brand active:cursor-grabbing; color: var(--quiet); }
+  .ledger-choice {
+    @apply block min-h-8 w-full min-w-0 cursor-pointer truncate rounded-md border px-1.5 text-[13px];
+    background: var(--field); color: var(--ink); border-color: var(--control-border);
+  }
+  .ledger-choice.trip-choice { background-color: transparent; color: var(--muted); border-color: transparent; }
+  .ledger-choice option { background: var(--field); color: var(--ink); }
+  .ledger-choice:hover, .ledger-choice:focus { border-color: var(--accent); }
+  @container (max-width: 1080px) {
+    .ledger-grid .th, .ledger-grid .td { padding-inline: .5rem; font-size: .8125rem; }
+    .ledger-grid [data-col=select] { padding-inline: 0; }
+    .ledger-grid [data-col=date] { width: 6.5rem; }
+    .ledger-grid [data-col=description] { width: 20%; }
+  }
+  @container (width < 55rem) {
+    .ledger-compact-tools {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      align-items: center;
+      gap: var(--inline-gap);
+      padding: .5rem .75rem;
+      border-bottom: 1px solid var(--rule);
+    }
+    .ledger-compact-tools .input { max-width: 11rem; justify-self: end; font-size: .875rem; }
+    /* Keep column associations while the select and sort controls move above the table. */
+    .ledger-grid thead { @apply sr-only; }
+    .ledger-column-name { display: inline; }
+    .ledger-grid thead :is(button, label), .ledger-grip { display: none; }
+    .ledger-grid, .ledger-grid tbody { display: block; }
+    .ledger-grid tbody tr {
+      display: grid;
+      grid-template-columns: 2.75rem 5.5rem minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr) 6rem 5.5rem;
+      grid-template-areas:
+        'select description description category trip amount actions'
+        'select date account category trip amount actions';
+      gap: .25rem .5rem;
+      align-items: center;
+      padding: .75rem .5rem .75rem 0;
+    }
+    .ledger-grid td[data-col] { min-width: 0; width: auto; padding: 0; }
+    .ledger-grid td[data-col=select] { grid-area: select; }
+    .ledger-grid td[data-col=description] { grid-area: description; font-size: .875rem; }
+    .ledger-grid td[data-col=date] { grid-area: date; font-size: .75rem; }
+    .ledger-grid td[data-col=account] { grid-area: account; font-size: .75rem; color: var(--muted); }
+    .ledger-grid td[data-col=category] { grid-area: category; }
+    .ledger-grid td[data-col=trip] { grid-area: trip; }
+    .ledger-grid td[data-col=actions] { grid-area: actions; }
+    .ledger-grid td[data-col=amount] { grid-area: amount; }
+    .ledger-grid .ledger-choice { min-height: var(--target-size); }
+  }
+  @container (width < 39rem) {
+    .ledger-grid tbody tr {
+      grid-template-columns: 2.75rem 5.5rem minmax(0, 1fr) minmax(0, 1.2fr) 6rem;
+      grid-template-areas:
+        'select description description amount amount'
+        'select date account account account'
+        'category category trip trip actions';
+      gap: .25rem .5rem;
+      padding: .75rem;
+    }
+    .ledger-grid .icon-btn { width: 2.75rem; height: 2.75rem; }
+    .ledger-grid td[data-col=amount] { align-self: start; }
+    .ledger-grid td:is([data-col=actions], [data-col=trip], [data-col=category]) { margin-top: .25rem; }
+    .ledger-grid td[data-col=category]:has(.transfer-flow) { grid-column-end: -2; }
+  }
+  @container (width < 26rem) {
+    .ledger-grid tbody tr {
+      grid-template-columns: 2.75rem minmax(0, 1fr) minmax(0, 1fr) 6rem;
+      grid-template-areas: 'select description description amount' 'select date account account' 'category category trip actions';
+      padding: .75rem .5rem;
+      gap: .25rem;
+    }
+    .ledger-grid [data-col=amount] strong { font-size: .8125rem; }
+    .ledger-grid .ledger-choice { padding-left: .25rem; font-size: .75rem; }
+  }
+  @container (width < 21rem) {
+    .ledger-compact-tools { padding-inline: .5rem; }
+    .ledger-compact-tools .input { font-size: .8125rem; padding-left: .5rem; }
+    .ledger-grid tbody tr {
+      grid-template-columns: 2.75rem minmax(0, 1fr) 6rem;
+      grid-template-areas:
+        'select description amount'
+        'select date account'
+        'category category actions'
+        'trip trip actions';
+    }
+    .ledger-grid td[data-col=trip]:empty { display: none; }
+  }
+  @media (pointer: coarse) {
+    .ledger-grid .icon-btn { width: 2.75rem; height: 2.75rem; }
+    .ledger-grid [data-col=actions] { width: 6rem; padding-inline: 0 .5rem; }
+    .ledger-grid .ledger-choice { min-height: var(--target-size); }
+  }
+  /* WebKit's native menu buttons ignore the minimum control height. */
+  @media (forced-colors: none) {
+    select.input, select.ledger-choice {
+      appearance: none;
+      padding-right: 1.75rem;
+      background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+        linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+      background-size: 5px 5px;
+      background-position: right 15px center, right 10px center;
+      background-repeat: no-repeat;
+    }
+    select.ledger-choice {
+      padding-right: 1.25rem;
+      background-position: right 11px center, right 6px center;
+    }
+  }
+}

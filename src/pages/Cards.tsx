@@ -309,7 +309,7 @@ export default function Cards() {
         <Panel title="Current cycle" className="mb-5">
           <div className="cycle-grid grid gap-5 md:grid-cols-2">
             {cycles.map((c) => (
-              <div key={c.account_id} className="border-l-2 border-brass-line pl-4">
+              <div key={c.account_id} className="border-l-2 border-brand-line pl-4">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-sm font-semibold">{c.name}</span>
                   <Badge tone={c.daysUntilClose <= 5 ? 'amber' : 'slate'}>
